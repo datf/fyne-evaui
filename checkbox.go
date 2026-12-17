@@ -255,6 +255,7 @@ func (r *checkboxRenderer) Refresh() {
 	amber := resolveColor(th, ColorNameAmber, PaletteOriginal.Amber)
 	fg := resolveColor(th, theme.ColorNameForeground, PaletteOriginal.Foreground)
 	muted := resolveColor(th, ColorNameMuted, PaletteOriginal.Muted)
+	disabled := resolveColor(th, ColorNameDisabled, PaletteOriginal.Disabled)
 
 	r.labelTxt.Text = r.cb.Label
 	r.labelTxt.TextSize = textSize
@@ -268,10 +269,10 @@ func (r *checkboxRenderer) Refresh() {
 	switch {
 	case r.cb.Disabled():
 		r.box.FillColor = withAlpha(inputBg, 0x80)
-		r.box.StrokeColor = withAlpha(muted, 0x66)
-		r.inner.FillColor = withAlpha(muted, 0x88)
-		r.labelTxt.Color = muted
-		r.subTxt.Color = withAlpha(muted, 0x88)
+		r.box.StrokeColor = withAlpha(disabled, 0x88)
+		r.inner.FillColor = disabled
+		r.labelTxt.Color = disabled
+		r.subTxt.Color = disabled
 	default:
 		if r.cb.pressed {
 			r.rowBg.FillColor = withAlpha(amber, 0x22)

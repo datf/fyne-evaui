@@ -347,6 +347,7 @@ func (r *selectRenderer) Refresh() {
 	amber := resolveColor(th, ColorNameAmber, PaletteOriginal.Amber)
 	fg := resolveColor(th, theme.ColorNameForeground, PaletteOriginal.Foreground)
 	muted := resolveColor(th, ColorNameMuted, PaletteOriginal.Muted)
+	disabled := resolveColor(th, ColorNameDisabled, PaletteOriginal.Disabled)
 
 	if r.sel.Selected != "" {
 		r.txt.Text = r.sel.Selected
@@ -361,9 +362,9 @@ func (r *selectRenderer) Refresh() {
 	switch {
 	case r.sel.Disabled():
 		r.bg.FillColor = withAlpha(inputBg, 0x80)
-		r.bg.StrokeColor = withAlpha(muted, 0x66)
-		r.txt.Color = muted
-		arrowColor = muted
+		r.bg.StrokeColor = withAlpha(disabled, 0x88)
+		r.txt.Color = disabled
+		arrowColor = disabled
 	case r.sel.open:
 		r.bg.FillColor = withAlpha(amber, 0x18)
 		r.bg.StrokeColor = amber

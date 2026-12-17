@@ -11,20 +11,11 @@ import (
 	"fyne.io/fyne/v2/widget"
 )
 
-// SegmentTone selects the active fill color of a SegmentOption.
-type SegmentTone int
-
-const (
-	SegmentToneDefault SegmentTone = iota // Amber active fill
-	SegmentToneMint                       // Mint nominal active fill
-	SegmentToneAlert                      // Alert-red critical active fill
-)
-
 // SegmentOption defines one selectable segment inside a SegmentedControl.
 type SegmentOption struct {
 	Label    string
 	Value    string // Optional logical value; defaults to Label if empty
-	Tone     SegmentTone
+	Role     Role
 	Disabled bool
 }
 
@@ -42,6 +33,7 @@ type SegmentedControl struct {
 
 	Options    []SegmentOption
 	Selected   string
+	Role       Role // Default role for the frame when no option is selected
 	EqualWidth bool // Forces all segments to share identical width
 	OnChanged  func(string)
 
@@ -58,16 +50,18 @@ var (
 	_ desktop.Mouseable = (*SegmentedControl)(nil)
 )
 
-// NewSegmentedControl constructs a SegmentedControl from plain string labels.
-func NewSegmentedControl(labels []string, onChanged func(string)) *SegmentedControl {
+// NewSegmentedControl constructs a SegmentedControl from plain string labels styled with role.
+func NewSegmentedControl(labels []string, role Role, onChanged func(string)) *SegmentedControl {
 	opts := make([]SegmentOption, len(labels))
 	for i, s := range labels {
-		opts[i] = SegmentOption{Label: s, Value: s}
+		opts[i] = SegmentOption{Label: s, Value: s, Role: role}
 	}
-	return NewSegmentedControlWithOptions(opts, onChanged)
+	sc := NewSegmentedControlWithOptions(opts, onChanged)
+	sc.Role = role
+	return sc
 }
 
-// NewSegmentedControlWithOptions constructs a SegmentedControl with per-item tones and values.
+// NewSegmentedControlWithOptions constructs a SegmentedControl with per-item roles and values.
 func NewSegmentedControlWithOptions(options []SegmentOption, onChanged func(string)) *SegmentedControl {
 	sc := &SegmentedControl{
 		Options:    options,
@@ -512,45 +506,32 @@ func (r *segmentedRenderer) Refresh() {
 	bgDark := resolveColor(th, theme.ColorNameBackground, PaletteOriginal.Background)
 	panelBg := resolveColor(th, ColorNamePanel, PaletteOriginal.Panel)
 	inputBg := resolveColor(th, theme.ColorNameInputBackground, PaletteOriginal.InputBg)
-	amber := resolveColor(th, ColorNameAmber, PaletteOriginal.Amber)
-	mint := resolveColor(th, ColorNameMint, PaletteOriginal.Mint)
-	alert := resolveColor(th, ColorNameAlert, PaletteOriginal.Alert)
-	fg := resolveColor(th, theme.ColorNameForeground, PaletteOriginal.Foreground)
-	muted := resolveColor(th, ColorNameMuted, PaletteOriginal.Muted)
-
-	toneColor := func(t SegmentTone) color.Color {
-		switch t {
-		case SegmentToneMint:
-			return mint
-		case SegmentToneAlert:
-			return alert
-		default:
-			return amber
-		}
-	}
+	info := resolveColor(th, ColorNameInfo, PaletteOriginal.Info)
+	disabledCol := resolveColor(th, ColorNameDisabled, PaletteOriginal.Disabled)
+	white := color.NRGBA{R: 0xff, G: 0xff, B: 0xff, A: 0xff}
 
 	selIdx := r.sc.SelectedIndex()
-	activeAccent := amber
+	activeAccent := roleColor(th, r.sc.Role)
 	if selIdx >= 0 {
-		activeAccent = toneColor(r.sc.Options[selIdx].Tone)
+		activeAccent = roleColor(th, r.sc.Options[selIdx].Role)
 	}
 
-	// Opaque frame and divider colors matched to the active tone avoid muddy alpha halos.
+	// Opaque frame and divider colors matched to the active role avoid muddy alpha halos.
 	var outerColor color.Color = activeAccent
-	var dividerColor color.Color = blendColor(panelBg, activeAccent, 0.45)
+	var dividerColor color.Color = blendColor(bgDark, activeAccent, 0.45)
 
 	switch {
 	case r.sc.Disabled():
-		outerColor = blendColor(panelBg, muted, 0.45)
-		dividerColor = blendColor(panelBg, muted, 0.28)
+		outerColor = disabledCol
+		dividerColor = blendColor(bgDark, disabledCol, 0.55)
 	case r.sc.focused:
-		outerColor = blendColor(activeAccent, fg, 0.30)
+		outerColor = blendColor(activeAccent, white, 0.30)
 	case selIdx < 0:
-		outerColor = blendColor(panelBg, amber, 0.65)
-		dividerColor = blendColor(panelBg, amber, 0.38)
+		outerColor = blendColor(bgDark, activeAccent, 0.65)
+		dividerColor = blendColor(bgDark, activeAccent, 0.38)
 	}
 
-	r.baseBg.FillColor = panelBg
+	r.baseBg.FillColor = bgDark
 	r.borderTop.FillColor = outerColor
 	r.borderBottom.FillColor = outerColor
 	r.borderLeft.FillColor = outerColor
@@ -562,7 +543,7 @@ func (r *segmentedRenderer) Refresh() {
 		disabled := r.sc.Disabled() || opt.Disabled
 		hovered := !disabled && i == r.sc.hoveredIdx
 		pressed := !disabled && i == r.sc.pressedIdx
-		accent := toneColor(opt.Tone)
+		accent := roleColor(th, opt.Role)
 
 		vis.txt.Text = opt.Label
 		vis.txt.TextSize = textSize
@@ -570,28 +551,28 @@ func (r *segmentedRenderer) Refresh() {
 		var fill, txtColor color.Color
 		switch {
 		case disabled && selected:
-			fill = blendColor(panelBg, muted, 0.55)
+			fill = blendColor(panelBg, disabledCol, 0.70)
 			txtColor = bgDark
 			vis.txt.TextStyle = fyne.TextStyle{Bold: true}
 		case disabled:
 			fill = inputBg
-			txtColor = blendColor(panelBg, muted, 0.45)
-			vis.txt.TextStyle = fyne.TextStyle{Bold: false}
+			txtColor = disabledCol
+			vis.txt.TextStyle = fyne.TextStyle{Bold: true}
 		case selected:
 			fill = accent
 			txtColor = bgDark
 			vis.txt.TextStyle = fyne.TextStyle{Bold: true}
 		case pressed:
-			fill = blendColor(panelBg, accent, 0.28)
+			fill = blendColor(bgDark, accent, 0.20)
 			txtColor = accent
-			vis.txt.TextStyle = fyne.TextStyle{Bold: false}
+			vis.txt.TextStyle = fyne.TextStyle{Bold: true}
 		case hovered:
-			fill = blendColor(panelBg, accent, 0.14)
-			txtColor = fg
+			fill = withAlpha(white, 0x1e)
+			txtColor = white
 			vis.txt.TextStyle = fyne.TextStyle{Bold: false}
 		default:
-			fill = panelBg
-			txtColor = muted
+			fill = bgDark
+			txtColor = info
 			vis.txt.TextStyle = fyne.TextStyle{Bold: false}
 		}
 

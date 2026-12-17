@@ -14,136 +14,6 @@ import (
 	"github.com/datf/fyne-evaui/fonts/barlow"
 )
 
-func main1() {
-	a := app.New()
-	a.Settings().SetTheme(evaui.NewTheme(evaui.PaletteOriginal))
-
-	w := a.NewWindow("EVA-UI // Gallery")
-	w.Resize(fyne.NewSize(720, 420))
-
-	status := widget.NewLabel("STATUS // READY")
-	logAction := func(msg string) {
-		status.SetText(fmt.Sprintf("STATUS // %s", msg))
-	}
-
-	// 1. Live palette switcher
-	paletteRow := container.NewHBox(
-		evaui.NewButton("ORIGINAL", evaui.RolePrimary, func() {
-			a.Settings().SetTheme(evaui.NewTheme(evaui.PaletteOriginal))
-			logAction("PALETTE -> ORIGINAL")
-		}),
-		evaui.NewButton("MONO", evaui.RoleDefault, func() {
-			a.Settings().SetTheme(evaui.NewTheme(evaui.PaletteMono))
-			logAction("PALETTE -> MONO")
-		}),
-	)
-
-	// 2. Role-colored buttons (hover, press inversion, disabled)
-	disabledBtn := evaui.NewButton("LOCKED", evaui.RoleDefault, nil)
-	disabledBtn.Disable()
-
-	buttonsRow := container.NewHBox(
-		evaui.NewButton("DEFAULT", evaui.RoleDefault, func() { logAction("DEFAULT") }),
-		evaui.NewButton("DIRECTIVE", evaui.RolePrimary, func() { logAction("DIRECTIVE") }),
-		evaui.NewButton("APPROVE", evaui.RoleConfirm, func() { logAction("APPROVED") }),
-		evaui.NewButton("ABORT", evaui.RoleAlert, func() { logAction("ABORTED") }),
-		evaui.NewButton("GHOST", evaui.RoleGhost, func() { logAction("GHOST") }),
-		disabledBtn,
-	)
-
-	// 3. Native Fyne Entry styled by evaui.Theme
-	entry := widget.NewEntry()
-	entry.SetPlaceHolder("DIRECTIVE ACCESS CODE")
-	entry.SetText("PATTERN BLUE // 380M")
-	entry.OnSubmitted = func(s string) {
-		logAction("SUBMITTED: " + s)
-	}
-
-	inputRow := container.NewBorder(
-		nil, nil, nil,
-		evaui.NewButton("CLR", evaui.RoleGhost, func() {
-			entry.SetText("")
-			logAction("INPUT CLEARED")
-		}),
-		entry,
-	)
-
-	// 4. Select dropdown
-	unitSelect := evaui.NewSelect(
-		[]string{
-			"UNIT KESTREL-04 · ACTIVE",
-			"UNIT EVA-01 · STANDBY",
-			"UNIT EVA-02 · DEPLOYED",
-			"UNIT EVA-00 · OFFLINE",
-		},
-		func(val string) {
-			logAction("SELECTED: " + val)
-		},
-	)
-	unitSelect.SetSelected("UNIT KESTREL-04 · ACTIVE")
-
-	// 5. Segmented & threshold meters
-	cpuMeter := evaui.NewMeter(40)
-	cpuMeter.Label = "KESTREL-04 // CPU LOAD"
-	cpuMeter.ShowValue = true
-	cpuMeter.Segments = 10
-	cpuMeter.Ticks = 10
-	cpuMeter.Thickness = evaui.MeterLarge
-	cpuMeter.Box = true
-	cpuMeter.SetThresholds(50, 80, 20) // <50% mint, 50-80% amber, >80% alert red
-
-	quadMeter := evaui.NewMeter(50)
-	quadMeter.Label = "4-STAGE SYNC CELL"
-	quadMeter.ShowValue = true
-	quadMeter.Segments = 4
-
-	dualMeter := evaui.NewMeter(50)
-	dualMeter.Label = "DUAL POWER BANK"
-	dualMeter.ShowValue = true
-	dualMeter.Segments = 2
-
-	bareMeter := evaui.NewMeter(64)
-	bareMeter.Thickness = evaui.MeterSmall
-	bareMeter.Tone = evaui.MeterToneMint
-
-	setAllMeters := func(v float64) {
-		v = max(0, min(100, v))
-		cpuMeter.SetValue(v)
-		quadMeter.SetValue(v)
-		dualMeter.SetValue(v)
-		bareMeter.SetValue(v)
-		logAction(fmt.Sprintf("METER VALUE -> %.0f%%", v))
-	}
-
-	meterControls := container.NewHBox(
-		evaui.NewButton("0%", evaui.RoleGhost, func() { setAllMeters(0) }),
-		evaui.NewButton("-10%", evaui.RoleDefault, func() { setAllMeters(cpuMeter.Value - 10) }),
-		evaui.NewButton("+10%", evaui.RolePrimary, func() { setAllMeters(cpuMeter.Value + 10) }),
-		evaui.NewButton("100%", evaui.RoleAlert, func() { setAllMeters(100) }),
-	)
-
-	metersBox := container.NewVBox(
-		cpuMeter,
-		quadMeter,
-		dualMeter,
-		bareMeter,
-		meterControls,
-	)
-
-
-	body := container.NewVBox(
-		evaui.NewPanel("00 // PALETTE", paletteRow),
-		evaui.NewPanel("01 // BUTTON ROLES", buttonsRow),
-		evaui.NewPanel("02 // NATIVE INPUT + EVA FRAME", inputRow),
-		evaui.NewPanel("03 // SELECT DROPDOWN", unitSelect),
-		evaui.NewPanel("04 // Meters", metersBox),
-		evaui.NewPanel("", status),
-	)
-
-	w.SetContent(container.NewPadded(body))
-	w.ShowAndRun()
-}
-
 func main() {
 	a := app.New()
 	fonts := barlow.FontSet()
@@ -152,46 +22,86 @@ func main() {
 	}
 	applyPalette(evaui.PaletteOriginal)
 
-
 	w := a.NewWindow("EVA-UI // Gallery")
-	w.Resize(fyne.NewSize(860, 520))
+	w.Resize(fyne.NewSize(960, 620))
 
 	status := widget.NewLabel("STATUS // READY")
 	logAction := func(msg string) {
 		status.SetText(fmt.Sprintf("STATUS // %s", msg))
 	}
 
-	// --- Tab 1: Buttons ---
-	disabledBtn := evaui.NewButton("LOCKED", evaui.RoleDefault, nil)
+	// --- Tab 1: Roles, Buttons & Segmented Controls ---
+	disabledBtn := evaui.NewSolidButton("LOCKED", evaui.RolePrimary, nil)
 	disabledBtn.Disable()
 
-	buttonsRow := container.NewHBox(
-		evaui.NewButton("DEFAULT", evaui.RoleDefault, func() { logAction("DEFAULT") }),
-		evaui.NewButton("DIRECTIVE", evaui.RolePrimary, func() { logAction("DIRECTIVE") }),
-		evaui.NewButton("APPROVE", evaui.RoleConfirm, func() { logAction("APPROVED") }),
-		evaui.NewButton("ABORT", evaui.RoleAlert, func() { logAction("ABORTED") }),
-		evaui.NewButton("GHOST", evaui.RoleGhost, func() { logAction("GHOST") }),
+	solidButtonsRow := container.NewHBox(
+		evaui.NewSolidButton("SAVE / CREATE", evaui.RolePrimary, func() { logAction("PRIMARY SOLID // SAVE") }),
+		evaui.NewSolidButton("ENABLE MIC", evaui.RoleSecondary, func() { logAction("SECONDARY SOLID // ENABLE MIC") }),
+		evaui.NewSolidButton("IMPORT SEED", evaui.RoleAlternative, func() { logAction("ALTERNATIVE SOLID // IMPORT SEED") }),
+		evaui.NewSolidButton("HANG UP", evaui.RoleAlert, func() { logAction("ALERT SOLID // HANG UP") }),
 		disabledBtn,
 	)
+
+	tintedButtonsRow := container.NewHBox(
+		evaui.NewButton("APPLY", evaui.RolePrimary, func() { logAction("PRIMARY TINTED // APPLY") }),
+		evaui.NewButton("AUDIO SETTINGS", evaui.RoleSecondary, func() { logAction("SECONDARY TINTED // AUDIO SETTINGS") }),
+		evaui.NewButton("SYNC DEVICE", evaui.RoleAlternative, func() { logAction("ALTERNATIVE TINTED // SYNC DEVICE") }),
+		evaui.NewButton("CANCEL", evaui.RoleAlert, func() { logAction("ALERT TINTED // CANCEL") }),
+		evaui.NewButton("INFO", evaui.RoleInformation, func() { logAction("INFORMATION // INFO") }),
+	)
+
+	rolePanelsGrid := container.NewGridWithColumns(2,
+		evaui.NewPanel("PRIMARY // START COMMUNICATION", evaui.RolePrimary, container.NewVBox(
+			widget.NewLabel("Directly accomplishes the screen's primary function."),
+			container.NewHBox(
+				evaui.NewSolidButton("NEW ROOM", evaui.RolePrimary, func() { logAction("NEW ROOM") }),
+				evaui.NewButton("APPLY", evaui.RolePrimary, func() { logAction("APPLY") }),
+			),
+		)),
+		evaui.NewPanel("SECONDARY // SIGNALING & AUDIO", evaui.RoleSecondary, container.NewVBox(
+			widget.NewLabel("Indirectly assists the primary function."),
+			container.NewHBox(
+				evaui.NewSolidButton("ENABLE MIC", evaui.RoleSecondary, func() { logAction("ENABLE MIC") }),
+				evaui.NewButton("WEBRTC SERVER", evaui.RoleSecondary, func() { logAction("WEBRTC SERVER") }),
+			),
+		)),
+		evaui.NewPanel("ALTERNATIVE // RECOVERY & SYNC", evaui.RoleAlternative, container.NewVBox(
+			widget.NewLabel("Alternative route or longer path to the goal."),
+			container.NewHBox(
+				evaui.NewSolidButton("IMPORT SEED", evaui.RoleAlternative, func() { logAction("IMPORT SEED") }),
+				evaui.NewButton("SYNC DEVICE", evaui.RoleAlternative, func() { logAction("SYNC DEVICE") }),
+			),
+		)),
+		evaui.NewPanel("ALERT // EXIT & TERMINATE", evaui.RoleAlert, container.NewVBox(
+			widget.NewLabel("Moves away from or opposes the primary function."),
+			container.NewHBox(
+				evaui.NewButton("STAND DOWN", evaui.RoleAlert, func() { logAction("STAND DOWN") }),
+				evaui.NewSolidButton("HANG UP", evaui.RoleAlert, func() { logAction("HANG UP") }),
+			),
+		)),
+	)
+
 	alertCond := evaui.NewSegmentedControlWithOptions(
 		[]evaui.SegmentOption{
-			{Label: "STANDBY", Tone: evaui.SegmentToneMint},
-			{Label: "PATTERN BLUE", Tone: evaui.SegmentToneDefault},
-			{Label: "CRITICAL", Tone: evaui.SegmentToneAlert},
-			{Label: "BERSERK 400%", Tone: evaui.SegmentToneAlert},
+			{Label: "NOMINAL", Role: evaui.RoleSecondary},
+			{Label: "DIRECTIVE", Role: evaui.RolePrimary},
+			{Label: "ALT ROUTE", Role: evaui.RoleAlternative},
+			{Label: "CRITICAL", Role: evaui.RoleAlert},
+			{Label: "INFO ONLY", Role: evaui.RoleInformation},
 		},
 		func(val string) {
-			logAction("ALERT CONDITION -> " + val)
+			logAction("ROLE SEGMENT -> " + val)
 		},
 	)
-	alertCond.SetSelected("PATTERN BLUE")
+	alertCond.SetSelected("DIRECTIVE")
 
 	triadOrder := evaui.NewSegmentedControlWithOptions(
 		[]evaui.SegmentOption{
-			{Label: "LOCK", Tone: evaui.SegmentToneDefault},
-			{Label: "RELEASE", Tone: evaui.SegmentToneMint},
-			{Label: "PURGE", Tone: evaui.SegmentToneAlert},
-			{Label: "OVERRIDE", Disabled: true},
+			{Label: "LOCK", Role: evaui.RolePrimary},
+			{Label: "RELEASE", Role: evaui.RoleSecondary},
+			{Label: "REROUTE", Role: evaui.RoleAlternative},
+			{Label: "PURGE", Role: evaui.RoleAlert},
+			{Label: "OVERRIDE", Role: evaui.RolePrimary, Disabled: true},
 		},
 		func(val string) {
 			logAction("TRIAD ORDER -> " + val)
@@ -200,16 +110,19 @@ func main() {
 	triadOrder.EqualWidth = true
 	triadOrder.SetSelected("LOCK")
 
-	buttonsTab := container.NewVBox(
-		evaui.NewPanel("10 // BUTTON ROLES", buttonsRow),
-		evaui.NewPanel("27 // SEGMENTED CONTROL", container.NewVBox(
-			widget.NewLabel("ALERT CONDITION"),
+	buttonsTab := container.NewVScroll(container.NewVBox(
+		evaui.NewPanel("01 // BUTTON ROLES (SOLID INVERTED & TINTED ON BLACK)", evaui.RolePrimary, container.NewVBox(
+			solidButtonsRow,
+			tintedButtonsRow,
+		)),
+		rolePanelsGrid,
+		evaui.NewPanel("02 // SEGMENTED CONTROLS (GREY UNSELECTED + WHITE HOVER)", evaui.RoleInformation, container.NewVBox(
+			widget.NewLabel("SEMANTIC ROLES"),
 			alertCond,
-			widget.NewLabel("TRIAD CONSENSUS ORDER (EQUAL WIDTH)"),
+			widget.NewLabel("TRIAD CONSENSUS ORDER (EQUAL WIDTH + LOCKED ITEM)"),
 			triadOrder,
 		)),
-	)
-
+	))
 
 	// --- Tab 2: Inputs & Select ---
 	entry := widget.NewEntry()
@@ -221,7 +134,7 @@ func main() {
 
 	inputRow := container.NewBorder(
 		nil, nil, nil,
-		evaui.NewButton("CLR", evaui.RoleGhost, func() {
+		evaui.NewButton("CLR", evaui.RoleAlert, func() {
 			entry.SetText("")
 			logAction("INPUT CLEARED")
 		}),
@@ -242,8 +155,8 @@ func main() {
 	unitSelect.SetSelected("UNIT KESTREL-04 · ACTIVE")
 
 	inputsTab := container.NewVBox(
-		evaui.NewPanel("NATIVE ENTRY + EVA FRAME", inputRow),
-		evaui.NewPanel("SELECT DROPDOWN", unitSelect),
+		evaui.NewPanel("NATIVE ENTRY + EVA FRAME", evaui.RolePrimary, inputRow),
+		evaui.NewPanel("SELECT DROPDOWN", evaui.RoleSecondary, unitSelect),
 	)
 
 	// --- Tab 3: Meters ---
@@ -280,10 +193,10 @@ func main() {
 	}
 
 	meterControls := container.NewHBox(
-		evaui.NewButton("0%", evaui.RoleGhost, func() { setAllMeters(0) }),
-		evaui.NewButton("-10%", evaui.RoleDefault, func() { setAllMeters(cpuMeter.Value - 10) }),
-		evaui.NewButton("+10%", evaui.RolePrimary, func() { setAllMeters(cpuMeter.Value + 10) }),
-		evaui.NewButton("100%", evaui.RoleAlert, func() { setAllMeters(100) }),
+		evaui.NewButton("0%", evaui.RoleInformation, func() { setAllMeters(0) }),
+		evaui.NewButton("-10%", evaui.RoleSecondary, func() { setAllMeters(cpuMeter.Value - 10) }),
+		evaui.NewSolidButton("+10%", evaui.RolePrimary, func() { setAllMeters(cpuMeter.Value + 10) }),
+		evaui.NewSolidButton("100%", evaui.RoleAlert, func() { setAllMeters(100) }),
 	)
 
 	metersTab := container.NewVScroll(container.NewVBox(
@@ -308,13 +221,11 @@ func main() {
 	// --- Tab 5: Context Menu ---
 	peerMuted := false
 	buildDemoMenu := func() *fyne.Menu {
-		// 3rd-level submenu
 		protoMenu := fyne.NewMenu("TRANSPORT",
 			fyne.NewMenuItem("DIRECT WEBRTC", func() { logAction("ROUTE -> WEBRTC") }),
 			fyne.NewMenuItem("WS RELAY FALLBACK", func() { logAction("ROUTE -> RELAY") }),
 		)
 
-		// 2nd-level submenu with nested 3rd level
 		peerMenu := fyne.NewMenu("PEER OPTIONS",
 			fyne.NewMenuItem("INSPECT TELEMETRY", func() { logAction("INSPECT TELEMETRY") }),
 			func() *fyne.MenuItem {
@@ -326,7 +237,6 @@ func main() {
 			fyne.NewMenuItem("KICK PEER", func() { logAction("KICKED PEER") }),
 		)
 
-		// Long scrollable submenu (20 items)
 		channels := make([]*fyne.MenuItem, 0, 20)
 		for i := 1; i <= 20; i++ {
 			ch := fmt.Sprintf("CHANNEL %02d // SEC-%d", i, i*100)
@@ -364,7 +274,7 @@ func main() {
 	}
 
 	var openMenuBtn *evaui.Button
-	openMenuBtn = evaui.NewButton("OPEN CONTEXT MENU", evaui.RolePrimary, func() {
+	openMenuBtn = evaui.NewSolidButton("OPEN CONTEXT MENU", evaui.RolePrimary, func() {
 		pos := a.Driver().AbsolutePositionForObject(openMenuBtn)
 		evaui.ShowContextMenu(buildDemoMenu(), w.Canvas(), fyne.NewPos(pos.X, pos.Y+openMenuBtn.Size().Height+2))
 	})
@@ -372,6 +282,7 @@ func main() {
 	rightClickZone := evaui.NewContextMenuArea(
 		evaui.NewPanel(
 			"RIGHT-CLICK ZONE",
+			evaui.RoleInformation,
 			widget.NewLabel("Right-click anywhere inside this panel (even near the right/bottom window edges)\nto test multi-level hover submenus, separators, scrolling, and arrow-key navigation."),
 		),
 		buildDemoMenu,
@@ -417,25 +328,33 @@ func main() {
 		)
 
 		var dlg *evaui.Dialog
+		applyChanges := func() {
+			if nameEntry.Text != "" {
+				activeDesignation = nameEntry.Text
+				designationLabel.SetText("ACTIVE DESIGNATION: " + activeDesignation)
+			}
+			logAction("APPLIED: " + activeDesignation + " (" + modeSelect.Selected + ")")
+		}
 		dlg = evaui.NewDialog(
-			"PLUG CONFIGURATION",
+			"SIGNALING & PLUG SETTINGS",
+			evaui.RoleAlternative,
 			formBody,
-			evaui.NewButton("CANCEL", evaui.RoleGhost, func() {
+			evaui.NewButton("CANCEL", evaui.RoleAlert, func() {
 				dlg.Hide()
 				logAction("DIALOG CANCELLED")
 			}),
-			evaui.NewButton("APPLY DIRECTIVE", evaui.RolePrimary, func() {
-				if nameEntry.Text != "" {
-					activeDesignation = nameEntry.Text
-					designationLabel.SetText("ACTIVE DESIGNATION: " + activeDesignation)
-				}
+			evaui.NewButton("APPLY", evaui.RolePrimary, func() {
+				applyChanges()
+			}),
+			evaui.NewSolidButton("SAVE", evaui.RolePrimary, func() {
+				applyChanges()
 				dlg.Hide()
 				logAction("SAVED: " + activeDesignation + " (" + modeSelect.Selected + ")")
 			}),
 		)
-		dlg.Eyebrow = "SETTING WINDOW // 16"
-		dlg.Subtitle = "Configure entry plug designation and synchronization profile before launch."
-		dlg.MinWidth = 460
+		dlg.Eyebrow = "SETTINGS // 16"
+		dlg.Subtitle = "Configure entry plug designation and synchronization profile. Cancel discards (Red/Black), Apply commits without closing (Amber/Black), Save commits and exits (Black/Amber)."
+		dlg.MinWidth = 480
 		dlg.Show(w.Canvas())
 	}
 
@@ -458,12 +377,28 @@ func main() {
 		dlg.Show(w.Canvas())
 	}
 
+	openInfoDialog := func() {
+		var dlg *evaui.Dialog
+		dlg = evaui.NewDialog(
+			"SYSTEM SPECIFICATION",
+			evaui.RoleInformation,
+			widget.NewLabel("EVA-UI brutalist function-first design system.\nInformational dialogs use Grey borders and titles so they never compete with primary actions."),
+			evaui.NewButton("CLOSE", evaui.RoleInformation, func() {
+				dlg.Hide()
+				logAction("INFO DIALOG CLOSED")
+			}),
+		)
+		dlg.Eyebrow = "INFORMATION // 00"
+		dlg.Show(w.Canvas())
+	}
+
 	dialogTab := container.NewVBox(
-		evaui.NewPanel("MODAL DIALOGS (BIG TITLE, NO HEADER BAR)", container.NewVBox(
+		evaui.NewPanel("MODAL DIALOGS (ROLE-STYLED BORDER & BOLD TITLE)", evaui.RolePrimary, container.NewVBox(
 			designationLabel,
 			container.NewHBox(
-				evaui.NewButton("OPEN PLUG CONFIG", evaui.RolePrimary, openConfigDialog),
-				evaui.NewButton("OPEN ALERT DIALOG", evaui.RoleAlert, openAlertDialog),
+				evaui.NewSolidButton("OPEN SETTINGS (BLUE)", evaui.RoleAlternative, openConfigDialog),
+				evaui.NewSolidButton("OPEN ALERT DIALOG", evaui.RoleAlert, openAlertDialog),
+				evaui.NewButton("OPEN INFO DIALOG", evaui.RoleInformation, openInfoDialog),
 			),
 		)),
 	)
@@ -496,27 +431,35 @@ func main() {
 	cb2 := makeCheck("A10 Nerve Synapse Bridge", "STAGE 02", true)
 	cb3 := makeCheck("External Umbilical Cable Lock", "STAGE 03", false)
 	cb4 := makeCheck("Release Shoulder Restraint Bolts", "STAGE 04", false)
-	cbLocked := evaui.NewCheckbox("Maggi Override Lock (Disabled)", nil)
+	cbLocked := evaui.NewCheckbox("Magi Override Lock (Disabled)", nil)
 	cbLocked.Checked = true
 	cbLocked.Disable()
 
 	swDummy := evaui.NewSwitch("DUMMY PLUG OVERRIDE", func(v bool) {
 		logAction(fmt.Sprintf("DUMMY PLUG -> %v", v))
 	})
-	swDummy.SubLabel = "BYPASS PILOT NEURAL FEEDBACK"
-	swDummy.Tone = evaui.SwitchToneAlert
+	swDummy.SubLabel = "BYPASS PILOT NEURAL FEEDBACK (ALERT)"
+	swDummy.Role = evaui.RoleAlert
 
 	swPylon := evaui.NewSwitch("RESTRAINT PYLON LOCKS", func(v bool) {
 		logAction(fmt.Sprintf("PYLON LOCKS -> %v", v))
 	})
-	swPylon.SubLabel = "CAGE LOCK ENGAGED"
-	swPylon.Tone = evaui.SwitchToneConfirm
+	swPylon.SubLabel = "CAGE LOCK ENGAGED (SECONDARY)"
+	swPylon.Role = evaui.RoleSecondary
 	swPylon.Checked = true
+
+	swSync := evaui.NewSwitch("MULTI-DEVICE SEED SYNC", func(v bool) {
+		logAction(fmt.Sprintf("SEED SYNC -> %v", v))
+	})
+	swSync.SubLabel = "ALTERNATIVE ROUTE (BLUE)"
+	swSync.Role = evaui.RoleAlternative
+	swSync.Checked = true
 
 	swBulkhead := evaui.NewSwitch("TERMINAL BULKHEAD SEAL", func(v bool) {
 		logAction(fmt.Sprintf("BULKHEAD SEAL -> %v", v))
 	})
-	swBulkhead.SubLabel = "SECTOR 07 ISOLATION"
+	swBulkhead.SubLabel = "SECTOR 07 ISOLATION (PRIMARY)"
+	swBulkhead.Role = evaui.RolePrimary
 
 	swLocked := evaui.NewSwitch("INTERNAL BATTERY RESERVE", nil)
 	swLocked.Checked = true
@@ -547,20 +490,20 @@ func main() {
 	qualityRadio.SetSelected("BALANCED")
 
 	togglesTab := container.NewVScroll(container.NewVBox(
-		evaui.NewPanel("12 // CHECKBOXES", container.NewVBox(
+		evaui.NewPanel("12 // CHECKBOXES", evaui.RolePrimary, container.NewVBox(
 			cb1, cb2, cb3, cb4, cbLocked, stageCount,
 		)),
-		evaui.NewPanel("26 // RADIO GROUP", container.NewVBox(
+		evaui.NewPanel("26 // RADIO GROUP", evaui.RoleSecondary, container.NewVBox(
 			routeRadio,
 			container.NewHBox(widget.NewLabel("BITRATE PRESET:"), qualityRadio),
 		)),
-		evaui.NewPanel("30 // SWITCHES", container.NewVBox(
-			swDummy, swPylon, swBulkhead, swLocked,
+		evaui.NewPanel("30 // SWITCHES", evaui.RoleAlternative, container.NewVBox(
+			swDummy, swPylon, swSync, swBulkhead, swLocked,
 			container.NewHBox(widget.NewLabel("BARE SWITCH:"), bareSwitch),
 		)),
 	))
 
-		// --- Tab 8: Voice Monolith Cards ---
+	// --- Tab 8: Voice Monolith Cards ---
 	type peerTile struct {
 		id       string
 		monogram string
@@ -647,10 +590,10 @@ func main() {
 	}
 
 	cardsControls := container.NewHBox(
-		evaui.NewButton("2x2 GRID", evaui.RolePrimary, func() { setCardLayout(2, 4, "2x2 GRID") }),
-		evaui.NewButton("WIDE (2 STACKED)", evaui.RoleDefault, func() { setCardLayout(1, 2, "WIDE RECTANGULAR") }),
-		evaui.NewButton("TALL (4 COLS)", evaui.RoleDefault, func() { setCardLayout(4, 4, "TALL COLUMNS") }),
-		evaui.NewButton("TOGGLE OUTLINE", evaui.RoleGhost, func() {
+		evaui.NewButton("2x2 GRID", evaui.RoleInformation, func() { setCardLayout(2, 4, "2x2 GRID") }),
+		evaui.NewButton("WIDE (2 STACKED)", evaui.RoleInformation, func() { setCardLayout(1, 2, "WIDE RECTANGULAR") }),
+		evaui.NewButton("TALL (4 COLS)", evaui.RoleInformation, func() { setCardLayout(4, 4, "TALL COLUMNS") }),
+		evaui.NewButton("TOGGLE OUTLINE", evaui.RoleInformation, func() {
 			for _, p := range peers {
 				p.card.Outlined = !p.card.Outlined
 				p.card.Refresh()
@@ -689,7 +632,6 @@ func main() {
 		color.NRGBA{R: 0x4c, G: 0x96, B: 0xff, A: 0xff},
 	)
 
-	// 1. All EVA-UI status variants
 	variantsRow := container.NewHBox(
 		evaui.NewBadge("PRIORITY: AAA", evaui.BadgeAmber),
 		evaui.NewBadge("PATTERN: BLUE", evaui.BadgeBlue),
@@ -699,7 +641,6 @@ func main() {
 		evaui.NewBadge("SOUND ONLY", evaui.BadgeMonolith),
 	)
 
-	// 2. Interactive cut-corner configurator
 	cornerPreview := evaui.NewBadge("UNIT-01 // EVA", evaui.BadgeAmber)
 	cornerPreview.Image = evaAvatar
 	cornerPreview.OnTapped = func() {
@@ -728,7 +669,7 @@ func main() {
 		toggleCorner("BL", evaui.CornerBottomLeft),
 	)
 
-	makeChatBubble := func(user, timestamp, body string, avatar image.Image, variant evaui.BadgeVariant, timeCorners evaui.CornerMask) fyne.CanvasObject {
+	makeChatBubble := func(user, timestamp, body string, avatar image.Image, variant evaui.BadgeVariant, panelRole evaui.Role, timeCorners evaui.CornerMask) fyne.CanvasObject {
 		userBadge := evaui.NewBadge(user, variant)
 		userBadge.Image = avatar
 		userBadge.CutCorners = evaui.CornerTopRight
@@ -749,26 +690,24 @@ func main() {
 		header := container.NewBorder(nil, nil, userBadge, timeBadge)
 		msgText := widget.NewLabel(body)
 		msgText.Wrapping = fyne.TextWrapWord
-		msgBox := evaui.NewPanel("", msgText)
+		msgBox := evaui.NewPanel("", panelRole, msgText)
 
-		// Zero vertical gap so the badges sit flush directly on top of the message box.
 		return container.New(&zeroGapVBox{}, header, msgBox)
 	}
 
 	chatMock := container.NewVBox(
-		makeChatBubble("EVA", "13:37", "Hello there! Pattern Blue confirmed on channel 04.", evaAvatar, evaui.BadgeAmber, evaui.CornerNone),
-		makeChatBubble("KESTREL-04", "13:38", "Copy that. Standing by with counter-field.", blueAvatar, evaui.BadgeBlue, evaui.CornerTopLeft),
+		makeChatBubble("EVA", "13:37", "Hello there! Pattern Blue confirmed on channel 04.", evaAvatar, evaui.BadgeAmber, evaui.RolePrimary, evaui.CornerNone),
+		makeChatBubble("KESTREL-04", "13:38", "Copy that. Standing by with counter-field.", blueAvatar, evaui.BadgeBlue, evaui.RoleAlternative, evaui.CornerTopLeft),
 	)
 
 	badgesTab := container.NewVScroll(container.NewVBox(
-		evaui.NewPanel("09 // STATUS VARIANTS", variantsRow),
-		evaui.NewPanel("CUT-CORNER CONFIGURATOR", container.NewVBox(
+		evaui.NewPanel("09 // STATUS VARIANTS", evaui.RoleInformation, variantsRow),
+		evaui.NewPanel("CUT-CORNER CONFIGURATOR", evaui.RoleInformation, container.NewVBox(
 			container.NewHBox(cornerPreview),
 			cornerToggles,
 		)),
-		evaui.NewPanel("CHAT MESSAGE HEADER PREVIEW", chatMock),
+		evaui.NewPanel("CHAT MESSAGE HEADER PREVIEW", evaui.RolePrimary, chatMock),
 	))
-
 
 	// --- Tab 10: Alerts ---
 	nominalAlert := evaui.NewAlert(
@@ -776,31 +715,39 @@ func main() {
 		"EXTERNAL UMBILICAL NOMINAL",
 		"Main energy supply grid synchronized at 99.998% LCL purity. All restraint pylons locked.",
 	)
-	nominalAlert.Tag = "NOMINAL // 01"
+	nominalAlert.Tag = "SECONDARY // NOMINAL"
 
 	warningAlert := evaui.NewAlert(
 		evaui.AlertWarning,
-		"BLOOD TYPE: PATTERN BLUE DETECTED",
+		"PRIMARY DIRECTIVE ACTIVE",
 		"Unidentified airborne entity approaching Sector 07. Elevate A.T. Field phase scanners.",
 	)
-	warningAlert.Tag = "CAUTION // 02"
+	warningAlert.Tag = "PRIMARY // CAUTION"
+
+	altAlert := evaui.NewAlert(
+		evaui.AlertAlternative,
+		"ALTERNATIVE ROUTE: DEVICE SYNC AVAILABLE",
+		"Import your recovery seed or pair a secondary device to mirror encrypted channel keys.",
+	)
+	altAlert.Tag = "ALTERNATIVE // ROUTE"
 
 	dangerAlert := evaui.NewAlert(
 		evaui.AlertDanger,
 		"EMERGENCY · INTERNAL BATTERY ONLY",
 		"Umbilical conduit severed. Active operational limit 04:58 remaining. Switch to emergency protocol immediately.",
 	)
-	dangerAlert.Tag = "DANGER // 03"
+	dangerAlert.Tag = "ALERT // DANGER"
 
 	infoAlert := evaui.NewAlert(
 		evaui.AlertInfo,
-		"SIGNALING RELAY CONNECTED",
+		"INFORMATIONAL TELEMETRY",
 		"Direct peer-to-peer WebRTC transport negotiated over primary signaling endpoint.",
 	)
+	infoAlert.Tag = "INFORMATION // LOG"
 
 	var dismissibleAlert *evaui.Alert
 	dismissibleAlert = evaui.NewAlert(
-		evaui.AlertWarning,
+		evaui.AlertInfo,
 		"DISMISSIBLE SYSTEM NOTICE",
 		"Click the top-right X button (or Tab to it and press Space/Enter) to dismiss this banner.",
 	)
@@ -815,7 +762,7 @@ func main() {
 			dangerAlert.Refresh()
 			logAction(fmt.Sprintf("DANGER SOLID RAIL -> %v", dangerAlert.SolidRail))
 		}),
-		evaui.NewButton("RESTORE DISMISSIBLE", evaui.RoleGhost, func() {
+		evaui.NewButton("RESTORE DISMISSIBLE", evaui.RoleInformation, func() {
 			dismissibleAlert.Show()
 			logAction("ALERT RESTORED")
 		}),
@@ -824,16 +771,16 @@ func main() {
 	alertsTab := container.NewVScroll(container.NewVBox(
 		nominalAlert,
 		warningAlert,
+		altAlert,
 		dangerAlert,
 		infoAlert,
 		dismissibleAlert,
 		alertControls,
 	))
 
-
 	// --- Main Gallery Tabs (Vertical by default) ---
 	mainTabs := evaui.NewTabs(
-		evaui.NewTabItem("01 // BUTTONS", buttonsTab),
+		evaui.NewTabItem("01 // ROLES", buttonsTab),
 		evaui.NewTabItem("02 // INPUTS", inputsTab),
 		evaui.NewTabItem("03 // METERS", metersTab),
 		evaui.NewTabItem("04 // TABS", horizTabs),
@@ -849,9 +796,10 @@ func main() {
 		logAction("SECTION -> " + it.Text)
 	}
 
-	// --- Top Controls Bar (Palette + Main Tab Orientation) ---
+	// --- Top Controls Bar (INFORMATION role: stylistic theme & tab orientation choices) ---
 	paletteSeg := evaui.NewSegmentedControl(
 		[]string{"ORIGINAL", "MODERN", "MONO"},
+		evaui.RoleInformation,
 		func(val string) {
 			switch val {
 			case "MODERN":
@@ -868,6 +816,7 @@ func main() {
 
 	orientSeg := evaui.NewSegmentedControl(
 		[]string{"VERTICAL", "HORIZONTAL"},
+		evaui.RoleInformation,
 		func(val string) {
 			if val == "HORIZONTAL" {
 				mainTabs.SetTabLocation(evaui.TabLocationTop)
@@ -880,21 +829,21 @@ func main() {
 	)
 	orientSeg.SetSelected("VERTICAL")
 
-	topBar := evaui.NewPanel("EVA-UI // CONTROLS", container.NewBorder(
+	topBar := evaui.NewPanel("EVA-UI // DISPLAY PREFERENCES", evaui.RoleInformation, container.NewBorder(
 		nil, nil,
 		container.NewHBox(widget.NewLabel("THEME:"), paletteSeg),
 		container.NewHBox(widget.NewLabel("TABS:"), orientSeg),
 	))
 
-
 	root := container.NewBorder(
 		topBar,
-		evaui.NewPanel("", status),
+		evaui.NewPanel("", evaui.RoleInformation, status),
 		nil, nil,
 		mainTabs,
 	)
 
-	w.SetContent(container.NewPadded(root))
+	// Brutalist edge-to-edge layout: no outer padding wasting screen space.
+	w.SetContent(root)
 	w.ShowAndRun()
 }
 
@@ -925,4 +874,3 @@ func (l *zeroGapVBox) Layout(objs []fyne.CanvasObject, size fyne.Size) {
 		y += h
 	}
 }
-

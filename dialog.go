@@ -12,15 +12,6 @@ import (
 	"fyne.io/fyne/v2/widget"
 )
 
-// DialogTone selects the border and accent color of a Dialog.
-type DialogTone int
-
-const (
-	DialogToneDefault DialogTone = iota // Amber accent
-	DialogToneConfirm                   // Mint accent
-	DialogToneAlert                     // Red critical/alert accent
-)
-
 // Dialog displays an EVA-UI modal overlay with a big in-body title (no header bar),
 // optional eyebrow/subtitle, custom content, and bottom action buttons.
 type Dialog struct {
@@ -29,7 +20,7 @@ type Dialog struct {
 	Subtitle    string // Optional wrapped description below the title
 	Content     fyne.CanvasObject
 	Actions     []fyne.CanvasObject
-	Tone        DialogTone
+	Role        Role
 	Dismissible bool    // Allows backdrop click, top-right X button, and Esc to close
 	MinWidth    float32 // Minimum modal width (defaults to 420)
 	OnDismiss   func()  // Fired whenever the dialog is closed via backdrop, X, Esc, or Hide()
@@ -42,10 +33,11 @@ type Dialog struct {
 	shown          bool
 }
 
-// NewDialog constructs a dismissible EVA-UI modal dialog with a big in-body title.
-func NewDialog(title string, content fyne.CanvasObject, actions ...fyne.CanvasObject) *Dialog {
+// NewDialog constructs a dismissible EVA-UI modal dialog styled with the given Role.
+func NewDialog(title string, role Role, content fyne.CanvasObject, actions ...fyne.CanvasObject) *Dialog {
 	return &Dialog{
 		Title:       title,
+		Role:        role,
 		Content:     content,
 		Actions:     actions,
 		Dismissible: true,
@@ -55,6 +47,9 @@ func NewDialog(title string, content fyne.CanvasObject, actions ...fyne.CanvasOb
 
 // NewConfirmDialog builds a ready-to-use confirmation or alert dialog.
 // Cancel or dismiss invokes onResult(false); confirm invokes onResult(true).
+// The cancel/stand-down button uses tinted RoleAlert (red on black) and the
+// confirm button uses a solid inverted button for the dialog's role (e.g. black
+// on red for RoleAlert).
 func NewConfirmDialog(title, message, confirmLabel, cancelLabel string, role Role, onResult func(confirmed bool)) *Dialog {
 	if confirmLabel == "" {
 		confirmLabel = "CONFIRM"
@@ -76,22 +71,14 @@ func NewConfirmDialog(title, message, confirmLabel, cancelLabel string, role Rol
 		}
 	}
 
-	cancelBtn := NewButton(cancelLabel, RoleGhost, func() { finish(false) })
-	confirmBtn := NewButton(confirmLabel, role, func() { finish(true) })
-
-	tone := DialogToneDefault
-	switch role {
-	case RoleAlert:
-		tone = DialogToneAlert
-	case RoleConfirm:
-		tone = DialogToneConfirm
-	}
+	cancelBtn := NewButton(cancelLabel, RoleAlert, func() { finish(false) })
+	confirmBtn := NewSolidButton(confirmLabel, role, func() { finish(true) })
 
 	d = &Dialog{
 		Title:       title,
 		Subtitle:    message,
 		Actions:     []fyne.CanvasObject{cancelBtn, confirmBtn},
-		Tone:        tone,
+		Role:        role,
 		Dismissible: role != RoleAlert,
 		MinWidth:    420,
 		OnDismiss: func() {
@@ -572,18 +559,8 @@ func (r *dialogFrameRenderer) Refresh() {
 	baseSize := th.Size(theme.SizeNameText)
 
 	panelBg := resolveColor(th, ColorNamePanel, PaletteOriginal.Panel)
-	fg := resolveColor(th, theme.ColorNameForeground, PaletteOriginal.Foreground)
 	muted := resolveColor(th, ColorNameMuted, PaletteOriginal.Muted)
-
-	var accent color.Color
-	switch r.frame.dlg.Tone {
-	case DialogToneAlert:
-		accent = resolveColor(th, ColorNameAlert, PaletteOriginal.Alert)
-	case DialogToneConfirm:
-		accent = resolveColor(th, ColorNameMint, PaletteOriginal.Mint)
-	default:
-		accent = resolveColor(th, ColorNameAmber, PaletteOriginal.Amber)
-	}
+	accent := roleColor(th, r.frame.dlg.Role)
 
 	r.bg.FillColor = panelBg
 	r.bg.StrokeColor = accent
@@ -594,11 +571,7 @@ func (r *dialogFrameRenderer) Refresh() {
 
 	r.title.Text = r.frame.dlg.Title
 	r.title.TextSize = r.frame.titleSize()
-	if r.frame.dlg.Tone == DialogToneAlert {
-		r.title.Color = accent
-	} else {
-		r.title.Color = fg
-	}
+	r.title.Color = accent
 
 	r.actionRule.FillColor = withAlpha(muted, 0x55)
 

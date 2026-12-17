@@ -10,23 +10,15 @@ import (
 	"fyne.io/fyne/v2/widget"
 )
 
-// Role selects the semantic border, fill, and text styling of a Button.
-type Role int
-
-const (
-	RoleDefault Role = iota
-	RolePrimary      // Amber directive action
-	RoleConfirm      // Mint approval / ready action
-	RoleAlert        // Red emergency / destructive action
-	RoleGhost        // Subtle outline, transparent resting fill
-)
-
 // Button is a sharp-cornered, 1px-bordered button styled by semantic Role.
+// When Solid is false (NewButton), it renders colored text on a tinted dark fill.
+// When Solid is true (NewSolidButton), it renders black text on a solid accent fill.
 type Button struct {
 	widget.DisableableWidget
 
 	Label    string
 	Role     Role
+	Solid    bool
 	OnTapped func()
 
 	hovered bool
@@ -42,11 +34,26 @@ var (
 	_ desktop.Mouseable = (*Button)(nil)
 )
 
-// NewButton constructs an EVA-UI button for the given role.
+// NewButton constructs a tinted EVA-UI button (accent foreground on translucent dark fill)
+// for the given semantic role.
 func NewButton(label string, role Role, onTapped func()) *Button {
 	b := &Button{
 		Label:    label,
 		Role:     role,
+		Solid:    false,
+		OnTapped: onTapped,
+	}
+	b.ExtendBaseWidget(b)
+	return b
+}
+
+// NewSolidButton constructs a high-emphasis inverted EVA-UI button (black foreground on
+// solid accent fill) for the given semantic role.
+func NewSolidButton(label string, role Role, onTapped func()) *Button {
+	b := &Button{
+		Label:    label,
+		Role:     role,
+		Solid:    true,
 		OnTapped: onTapped,
 	}
 	b.ExtendBaseWidget(b)
@@ -194,42 +201,49 @@ func (r *buttonRenderer) Destroy()                     {}
 func (r *buttonRenderer) resolveColors(th fyne.Theme) (fill, border, fg color.Color) {
 	bgDark := resolveColor(th, theme.ColorNameBackground, PaletteOriginal.Background)
 	panelBg := resolveColor(th, ColorNamePanel, PaletteOriginal.Panel)
-	amber := resolveColor(th, ColorNameAmber, PaletteOriginal.Amber)
-	fgDefault := resolveColor(th, theme.ColorNameForeground, PaletteOriginal.Foreground)
-	muted := resolveColor(th, ColorNameMuted, PaletteOriginal.Muted)
+	disabled := resolveColor(th, ColorNameDisabled, PaletteOriginal.Disabled)
+	white := color.NRGBA{R: 0xff, G: 0xff, B: 0xff, A: 0xff}
 
 	if r.btn.Disabled() {
-		return withAlpha(panelBg, 0x80), withAlpha(muted, 0x66), muted
+		return withAlpha(panelBg, 0x80), withAlpha(disabled, 0x88), disabled
 	}
 
-	var accent color.Color
-	switch r.btn.Role {
-	case RolePrimary:
-		accent = amber
-	case RoleConfirm:
-		accent = resolveColor(th, ColorNameMint, PaletteOriginal.Mint)
-	case RoleAlert:
-		accent = resolveColor(th, ColorNameAlert, PaletteOriginal.Alert)
-	case RoleGhost:
-		accent = fgDefault
-	default:
-		accent = resolveColor(th, ColorNameBorder, PaletteOriginal.Border)
+	accent := roleColor(th, r.btn.Role)
+
+	if r.btn.Solid {
+		switch {
+		case r.btn.pressed:
+			return bgDark, accent, accent
+		case r.btn.hovered:
+			return blendColor(accent, white, 0.18), white, bgDark
+		case r.btn.focused:
+			return accent, white, bgDark
+		default:
+			return accent, accent, bgDark
+		}
 	}
 
+	if r.btn.Role == RoleInformation {
+		switch {
+		case r.btn.pressed:
+			return accent, accent, bgDark
+		case r.btn.hovered:
+			return withAlpha(white, 0x24), white, white
+		case r.btn.focused:
+			return withAlpha(white, 0x1c), white, white
+		default:
+			return withAlpha(accent, 0x14), accent, accent
+		}
+	}
+
+	// Tinted-on-black buttons: RolePrimary (Amber), RoleSecondary (Mint), RoleAlternative (Blue), RoleAlert (Red).
 	switch {
 	case r.btn.pressed:
 		return accent, accent, bgDark
 	case r.btn.hovered:
 		return withAlpha(accent, 0x38), accent, accent
 	case r.btn.focused:
-		if r.btn.Role == RoleDefault || r.btn.Role == RoleGhost {
-			return withAlpha(amber, 0x22), amber, fgDefault
-		}
 		return withAlpha(accent, 0x2c), accent, accent
-	case r.btn.Role == RoleGhost:
-		return color.Transparent, withAlpha(accent, 0x55), accent
-	case r.btn.Role == RoleDefault:
-		return panelBg, accent, fgDefault
 	default:
 		return withAlpha(accent, 0x1c), accent, accent
 	}

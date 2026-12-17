@@ -42,6 +42,7 @@ type Tabs struct {
 
 	Items      []*TabItem
 	Location   TabLocation
+	Role       Role
 	OnSelected func(*TabItem)
 
 	selected int
@@ -49,6 +50,15 @@ type Tabs struct {
 	barClip  *container.Clip
 	prevBtn  *tabNavBtn
 	nextBtn  *tabNavBtn
+}
+
+// SetRole updates the semantic role used for the active tab and pane border.
+func (t *Tabs) SetRole(role Role) {
+	if t.Role == role {
+		return
+	}
+	t.Role = role
+	t.Refresh()
 }
 
 // NewTabs constructs a Tabs widget defaulting to horizontal (TabLocationTop) layout.
@@ -327,19 +337,18 @@ func (r *tabsRenderer) Refresh() {
 
 	th := r.tabs.Theme()
 	normalBg := resolveColor(th, theme.ColorNameBackground, PaletteOriginal.Background)
-	panelBg := resolveColor(th, ColorNamePanel, PaletteOriginal.Panel)
-	amber := resolveColor(th, ColorNameAmber, PaletteOriginal.Amber)
-	border := resolveColor(th, ColorNameBorder, PaletteOriginal.Border)
+	accent := roleColor(th, r.tabs.Role)
+	info := resolveColor(th, ColorNameInfo, PaletteOriginal.Info)
 
-	paneBorder := withAlpha(border, 0x77)
-	stripFill := blendColor(panelBg, amber, 0.04)
+	paneBorder := withAlpha(accent, 0x88)
+	stripBorder := withAlpha(info, 0x44)
 
 	r.paneBg.FillColor = normalBg
 	r.paneBg.StrokeColor = paneBorder
 	r.paneBg.Refresh()
 
-	r.stripBg.FillColor = stripFill
-	r.stripBg.StrokeColor = paneBorder
+	r.stripBg.FillColor = normalBg
+	r.stripBg.StrokeColor = stripBorder
 	r.stripBg.Refresh()
 
 	r.tabs.bar.Refresh()
@@ -716,15 +725,14 @@ func (r *tabBarRenderer) Refresh() {
 	textSize := th.Size(theme.SizeNameText)
 
 	normalBg := resolveColor(th, theme.ColorNameBackground, PaletteOriginal.Background)
-	panelBg := resolveColor(th, ColorNamePanel, PaletteOriginal.Panel)
-	border := resolveColor(th, ColorNameBorder, PaletteOriginal.Border)
-	amber := resolveColor(th, ColorNameAmber, PaletteOriginal.Amber)
+	accent := roleColor(th, r.bar.tabs.Role)
+	info := resolveColor(th, ColorNameInfo, PaletteOriginal.Info)
 	fg := resolveColor(th, theme.ColorNameForeground, PaletteOriginal.Foreground)
-	muted := resolveColor(th, ColorNameMuted, PaletteOriginal.Muted)
+	white := color.NRGBA{R: 0xff, G: 0xff, B: 0xff, A: 0xff}
 
-	stripFill := blendColor(panelBg, amber, 0.04)
-	hoverFill := blendColor(stripFill, amber, 0.08)
-	paneBorder := withAlpha(border, 0x77)
+	hoverFill := withAlpha(white, 0x1e)
+	unselectedBorder := withAlpha(info, 0x44)
+	hoverBorder := withAlpha(white, 0x77)
 
 	n := len(r.bar.tabs.Items)
 	if len(r.visuals) != n {
@@ -735,7 +743,6 @@ func (r *tabBarRenderer) Refresh() {
 			bg.StrokeWidth = 1
 
 			txt := canvas.NewText("", fg)
-			// txt.TextStyle = fyne.TextStyle{Monospace: true}
 
 			r.visuals[i] = tabVisual{bg: bg, txt: txt}
 		}
@@ -751,26 +758,26 @@ func (r *tabBarRenderer) Refresh() {
 		switch {
 		case i == sel:
 			vis.bg.FillColor = normalBg
-			vis.bg.StrokeColor = amber
+			vis.bg.StrokeColor = accent
 			if r.bar.focused {
 				vis.bg.StrokeWidth = 2
 			} else {
 				vis.bg.StrokeWidth = 1
 			}
 			vis.txt.TextStyle = fyne.TextStyle{Bold: true}
-			vis.txt.Color = amber
+			vis.txt.Color = accent
 		case i == r.bar.hoveredIdx:
 			vis.bg.FillColor = hoverFill
-			vis.bg.StrokeColor = paneBorder
+			vis.bg.StrokeColor = hoverBorder
 			vis.bg.StrokeWidth = 1
 			vis.txt.TextStyle = fyne.TextStyle{Bold: false}
-			vis.txt.Color = fg
+			vis.txt.Color = white
 		default:
-			vis.bg.FillColor = stripFill
-			vis.bg.StrokeColor = paneBorder
+			vis.bg.FillColor = normalBg
+			vis.bg.StrokeColor = unselectedBorder
 			vis.bg.StrokeWidth = 1
 			vis.txt.TextStyle = fyne.TextStyle{Bold: false}
-			vis.txt.Color = muted
+			vis.txt.Color = info
 		}
 
 		vis.bg.Refresh()
@@ -918,33 +925,30 @@ func (r *tabNavBtnRenderer) Layout(size fyne.Size) {
 func (r *tabNavBtnRenderer) Refresh() {
 	th := r.btn.Theme()
 	bgDark := resolveColor(th, theme.ColorNameBackground, PaletteOriginal.Background)
-	panelBg := resolveColor(th, ColorNamePanel, PaletteOriginal.Panel)
-	border := resolveColor(th, ColorNameBorder, PaletteOriginal.Border)
-	amber := resolveColor(th, ColorNameAmber, PaletteOriginal.Amber)
-	muted := resolveColor(th, ColorNameMuted, PaletteOriginal.Muted)
+	info := resolveColor(th, ColorNameInfo, PaletteOriginal.Info)
+	disabled := resolveColor(th, ColorNameDisabled, PaletteOriginal.Disabled)
+	white := color.NRGBA{R: 0xff, G: 0xff, B: 0xff, A: 0xff}
 
-	stripFill := blendColor(panelBg, amber, 0.04)
-	hoverFill := blendColor(stripFill, amber, 0.14)
-	paneBorder := withAlpha(border, 0x77)
+	unselectedBorder := withAlpha(info, 0x44)
 
 	var fill, stroke, iconCol color.Color
 	switch {
 	case r.btn.Disabled():
-		fill = stripFill
-		stroke = paneBorder
-		iconCol = withAlpha(muted, 0x48)
+		fill = bgDark
+		stroke = withAlpha(disabled, 0x66)
+		iconCol = disabled
 	case r.btn.pressed:
-		fill = amber
-		stroke = amber
+		fill = info
+		stroke = info
 		iconCol = bgDark
 	case r.btn.hovered:
-		fill = hoverFill
-		stroke = amber
-		iconCol = amber
+		fill = withAlpha(white, 0x1e)
+		stroke = white
+		iconCol = white
 	default:
-		fill = stripFill
-		stroke = paneBorder
-		iconCol = amber
+		fill = bgDark
+		stroke = unselectedBorder
+		iconCol = info
 	}
 
 	r.bg.FillColor = fill

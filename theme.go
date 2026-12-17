@@ -18,9 +18,23 @@ const (
 	ColorNameAlert      fyne.ThemeColorName = "eva.alert"
 	ColorNameAlertLift  fyne.ThemeColorName = "eva.alertLift"
 	ColorNameBlue       fyne.ThemeColorName = "eva.blue"
+	ColorNameInfo       fyne.ThemeColorName = "eva.info"
+	ColorNameDisabled   fyne.ThemeColorName = "eva.disabled"
 	ColorNameMuted      fyne.ThemeColorName = "eva.muted"
 	ColorNameTitleStart fyne.ThemeColorName = "eva.titleStart"
 	ColorNameTitleEnd   fyne.ThemeColorName = "eva.titleEnd"
+)
+
+// Role selects the function-first semantic styling of panels, buttons, dialogs,
+// tabs, segmented controls, and switches.
+type Role int
+
+const (
+	RolePrimary     Role = iota // Amber — directly accomplishes the screen's primary function
+	RoleSecondary               // Mint — indirectly assists the primary function
+	RoleAlternative             // Blue — alternative route / longer path to the goal
+	RoleAlert                   // Red — opposes/leaves primary function or warns against it
+	RoleInformation             // Grey — inconsequential/stylistic choice or non-primary info
 )
 
 // FontSet holds optional font resources for a Theme.
@@ -49,6 +63,8 @@ type Palette struct {
 	Alert      color.NRGBA
 	AlertLift  color.NRGBA
 	Blue       color.NRGBA
+	Info       color.NRGBA
+	Disabled   color.NRGBA
 	TitleStart color.NRGBA
 	TitleEnd   color.NRGBA
 }
@@ -65,9 +81,11 @@ var PaletteOriginal = Palette{
 	BorderSoft: color.NRGBA{R: 0xf0, G: 0x87, B: 0x24, A: 0x3d}, // rgba(240,135,36,0.24)
 	Amber:      color.NRGBA{R: 0xf0, G: 0x87, B: 0x24, A: 0xff}, // #f08724 --eu-accent
 	Mint:       color.NRGBA{R: 0x5e, G: 0xe3, B: 0x9b, A: 0xff}, // #5ee39b --eu-mint
-	Alert:      color.NRGBA{R: 0xe3, G: 0x1c, B: 0x18, A: 0xff}, // #e31c18 --eu-alert
+	Alert:      color.NRGBA{R: 0xff, G: 0x45, B: 0x3a, A: 0xff}, // #ff453a --eu-alert (WCAG AA >= 4.5:1)
 	AlertLift:  color.NRGBA{R: 0x4a, G: 0x07, B: 0x00, A: 0xff}, // #4a0700 --eu-alert-lift
 	Blue:       color.NRGBA{R: 0x4c, G: 0x96, B: 0xff, A: 0xff}, // #4c96ff --eu-blue
+	Info:       color.NRGBA{R: 0xb8, G: 0xb8, B: 0xc0, A: 0xff}, // #b8b8c0 --eu-info
+	Disabled:   color.NRGBA{R: 0x56, G: 0x56, B: 0x5e, A: 0xff}, // #56565e --eu-disabled
 	TitleStart: color.NRGBA{R: 0x33, G: 0x1a, B: 0x07, A: 0xff},
 	TitleEnd:   color.NRGBA{R: 0x12, G: 0x09, B: 0x0a, A: 0xff},
 }
@@ -84,9 +102,11 @@ var PaletteModern = Palette{
 	BorderSoft: color.NRGBA{R: 0xff, G: 0xff, B: 0xff, A: 0x1a}, // rgba(255,255,255,0.10)
 	Amber:      color.NRGBA{R: 0xd5, G: 0xb4, B: 0x65, A: 0xff}, // #d5b465 --fx-yellow
 	Mint:       color.NRGBA{R: 0x5e, G: 0xe3, B: 0x9b, A: 0xff}, // #5ee39b nominal
-	Alert:      color.NRGBA{R: 0xe0, G: 0x36, B: 0x1c, A: 0xff}, // #e0361c --fx-red
+	Alert:      color.NRGBA{R: 0xff, G: 0x6b, B: 0x57, A: 0xff}, // #ff6b57 --fx-red (WCAG AA >= 4.5:1)
 	AlertLift:  color.NRGBA{R: 0x3b, G: 0x11, B: 0x0c, A: 0xff},
-	Blue:       color.NRGBA{R: 0x5a, G: 0x69, B: 0xc4, A: 0xff}, // #5a69c4 --fx-blue
+	Blue:       color.NRGBA{R: 0x82, G: 0x99, B: 0xff, A: 0xff}, // #8299ff --fx-blue (WCAG AA >= 4.5:1)
+	Info:       color.NRGBA{R: 0xa8, G: 0xa8, B: 0xb3, A: 0xff}, // #a8a8b3
+	Disabled:   color.NRGBA{R: 0x52, G: 0x52, B: 0x5b, A: 0xff}, // #52525b
 	TitleStart: color.NRGBA{R: 0x25, G: 0x25, B: 0x2a, A: 0xff},
 	TitleEnd:   color.NRGBA{R: 0x18, G: 0x18, B: 0x1b, A: 0xff},
 }
@@ -102,10 +122,12 @@ var PaletteMono = Palette{
 	Border:     color.NRGBA{R: 0xd4, G: 0xd4, B: 0xd8, A: 0x66},
 	BorderSoft: color.NRGBA{R: 0xd4, G: 0xd4, B: 0xd8, A: 0x2b},
 	Amber:      color.NRGBA{R: 0xfa, G: 0xfa, B: 0xfa, A: 0xff},
-	Mint:       color.NRGBA{R: 0xb8, G: 0xb8, B: 0xbf, A: 0xff},
+	Mint:       color.NRGBA{R: 0xc8, G: 0xc8, B: 0xcf, A: 0xff},
 	Alert:      color.NRGBA{R: 0xfa, G: 0xfa, B: 0xfa, A: 0xff},
 	AlertLift:  color.NRGBA{R: 0x27, G: 0x27, B: 0x2a, A: 0xff},
-	Blue:       color.NRGBA{R: 0x8f, G: 0x8f, B: 0x99, A: 0xff},
+	Blue:       color.NRGBA{R: 0x9a, G: 0x9a, B: 0xa4, A: 0xff},
+	Info:       color.NRGBA{R: 0xa1, G: 0xa1, B: 0xaa, A: 0xff},
+	Disabled:   color.NRGBA{R: 0x4a, G: 0x4a, B: 0x52, A: 0xff},
 	TitleStart: color.NRGBA{R: 0x26, G: 0x26, B: 0x29, A: 0xff},
 	TitleEnd:   color.NRGBA{R: 0x14, G: 0x14, B: 0x16, A: 0xff},
 }
@@ -156,6 +178,10 @@ func Color(th fyne.Theme, name fyne.ThemeColorName) color.Color {
 		fallback = PaletteOriginal.AlertLift
 	case ColorNameBlue:
 		fallback = PaletteOriginal.Blue
+	case ColorNameInfo:
+		fallback = PaletteOriginal.Info
+	case ColorNameDisabled:
+		fallback = PaletteOriginal.Disabled
 	case ColorNameMuted:
 		fallback = PaletteOriginal.Muted
 	case ColorNameTitleStart:
@@ -187,6 +213,10 @@ func (t *Theme) Color(name fyne.ThemeColorName, _ fyne.ThemeVariant) color.Color
 		return t.palette.AlertLift
 	case ColorNameBlue:
 		return t.palette.Blue
+	case ColorNameInfo:
+		return t.palette.Info
+	case ColorNameDisabled:
+		return t.palette.Disabled
 	case ColorNameMuted:
 		return t.palette.Muted
 	case ColorNameTitleStart:
@@ -211,8 +241,10 @@ func (t *Theme) Color(name fyne.ThemeColorName, _ fyne.ThemeVariant) color.Color
 		return t.palette.Foreground
 	case theme.ColorNameForegroundOnPrimary:
 		return t.palette.Background
-	case theme.ColorNamePlaceHolder, theme.ColorNameDisabled:
+	case theme.ColorNamePlaceHolder:
 		return t.palette.Muted
+	case theme.ColorNameDisabled:
+		return t.palette.Disabled
 	case theme.ColorNamePrimary, theme.ColorNameFocus:
 		return t.palette.Amber
 	case theme.ColorNameSuccess:
@@ -314,4 +346,29 @@ func withAlpha(c color.Color, a uint8) color.NRGBA {
 	n := color.NRGBAModel.Convert(c).(color.NRGBA)
 	n.A = a
 	return n
+}
+
+// RoleColor resolves the canonical accent color for a semantic Role under th.
+func RoleColor(th fyne.Theme, role Role) color.Color {
+	if th == nil {
+		if a := fyne.CurrentApp(); a != nil {
+			th = a.Settings().Theme()
+		}
+	}
+	return roleColor(th, role)
+}
+
+func roleColor(th fyne.Theme, role Role) color.Color {
+	switch role {
+	case RoleSecondary:
+		return resolveColor(th, ColorNameMint, PaletteOriginal.Mint)
+	case RoleAlternative:
+		return resolveColor(th, ColorNameBlue, PaletteOriginal.Blue)
+	case RoleAlert:
+		return resolveColor(th, ColorNameAlert, PaletteOriginal.Alert)
+	case RoleInformation:
+		return resolveColor(th, ColorNameInfo, PaletteOriginal.Info)
+	default: // RolePrimary
+		return resolveColor(th, ColorNameAmber, PaletteOriginal.Amber)
+	}
 }

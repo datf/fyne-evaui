@@ -417,11 +417,12 @@ func (r *cardRenderer) Refresh() {
 
 	switch {
 	case r.card.Disabled():
-		borderColor = withAlpha(muted, 0x44)
-		ruleColor = withAlpha(muted, 0x44)
-		topColor = withAlpha(muted, 0x88)
-		centerAccent = withAlpha(muted, 0x88)
-		bottomColor = withAlpha(muted, 0x88)
+		disabled := resolveColor(th, ColorNameDisabled, PaletteOriginal.Disabled)
+		borderColor = withAlpha(disabled, 0x88)
+		ruleColor = withAlpha(disabled, 0x88)
+		topColor = disabled
+		centerAccent = disabled
+		bottomColor = disabled
 		strokeW = 1
 	case r.card.pressed:
 		fillBg = blendColor(fillBg, amber, 0.10)

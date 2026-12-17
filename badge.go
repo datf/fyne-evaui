@@ -1,9 +1,14 @@
 package evaui
 
 import (
+	"bytes"
 	"fmt"
 	"image"
 	"image/color"
+	_ "image/gif"
+	_ "image/jpeg"
+	_ "image/png"
+	"math"
 	"strings"
 
 	"fyne.io/fyne/v2"
@@ -151,18 +156,21 @@ func (b *Badge) chamferSize() float32 {
 }
 
 func (b *Badge) CreateRenderer() fyne.WidgetRenderer {
-	frame := &canvas.Image{FillMode: canvas.ImageFillStretch}
-	iconImg := &canvas.Image{FillMode: canvas.ImageFillContain}
+	fillFrame := &canvas.Image{FillMode: canvas.ImageFillStretch}
+	iconImg := &canvas.Image{FillMode: canvas.ImageFillStretch}
+	borderFrame := &canvas.Image{FillMode: canvas.ImageFillStretch}
 
 	txt := canvas.NewText(b.Text, color.White)
 	txt.TextStyle = fyne.TextStyle{Bold: true}
 
 	r := &badgeRenderer{
-		badge:   b,
-		frame:   frame,
-		iconImg: iconImg,
-		txt:     txt,
-		objects: []fyne.CanvasObject{frame, iconImg, txt},
+		badge:       b,
+		fillFrame:   fillFrame,
+		iconImg:     iconImg,
+		borderFrame: borderFrame,
+		txt:         txt,
+		// Z-order: filled polygon -> flush left image (clipped to cut corners) -> crisp border stroke on top -> text.
+		objects: []fyne.CanvasObject{fillFrame, iconImg, borderFrame, txt},
 	}
 	r.Refresh()
 	return r
@@ -176,15 +184,25 @@ type badgeFrameKey struct {
 	border  color.NRGBA
 }
 
+type badgeImageKey struct {
+	w, h    int
+	corners CornerMask
+	chamfer int
+	img     image.Image
+	resName string
+}
+
 type badgeRenderer struct {
-	badge   *Badge
-	frame   *canvas.Image
-	iconImg *canvas.Image
-	txt     *canvas.Text
+	badge       *Badge
+	fillFrame   *canvas.Image
+	iconImg     *canvas.Image
+	borderFrame *canvas.Image
+	txt         *canvas.Text
 
 	fillColor   color.NRGBA
 	borderColor color.NRGBA
 	lastKey     badgeFrameKey
+	lastImgKey  badgeImageKey
 	objects     []fyne.CanvasObject
 }
 
@@ -230,13 +248,11 @@ func (r *badgeRenderer) MinSize() fyne.Size {
 
 	var w float32 = 2 // 1px left + 1px right border
 	if r.badge.hasImage() {
-		// Image sits flush inside the left border (after any left chamfer) with
-		// zero padding/border between image and text padding.
-		w += leftCut + innerH
+		// Image sits flush against the leftmost border (x = 1) and is clipped
+		// directly along any cut left corners.
+		w += innerH
 		if r.badge.Text != "" {
 			w += badgeTextPadLeft + tm.Width + badgeTextPadRight + rightCut*0.75
-		} else {
-			w += rightCut
 		}
 	} else {
 		w += leftCut*0.75 + badgeTextPadLeft + tm.Width + badgeTextPadRight + rightCut*0.75
@@ -250,8 +266,10 @@ func (r *badgeRenderer) Layout(size fyne.Size) {
 		return
 	}
 
-	r.frame.Move(fyne.NewPos(0, 0))
-	r.frame.Resize(size)
+	r.fillFrame.Move(fyne.NewPos(0, 0))
+	r.fillFrame.Resize(size)
+	r.borderFrame.Move(fyne.NewPos(0, 0))
+	r.borderFrame.Resize(size)
 	r.syncFrameSVG(size)
 
 	innerH := max(size.Height-2, 0)
@@ -260,7 +278,8 @@ func (r *badgeRenderer) Layout(size fyne.Size) {
 
 	textStartX := float32(1) + leftCut*0.75 + badgeTextPadLeft
 	if r.badge.hasImage() {
-		imgX := float32(1) + leftCut
+		imgX := float32(1)
+		r.syncIconImage(size, innerH)
 		r.iconImg.Show()
 		r.iconImg.Move(fyne.NewPos(imgX, 1))
 		r.iconImg.Resize(fyne.NewSize(innerH, innerH))
@@ -291,29 +310,70 @@ func (r *badgeRenderer) Refresh() {
 	r.borderColor = color.NRGBAModel.Convert(border).(color.NRGBA)
 	r.txt.Color = fg
 
-	if r.badge.Image != nil {
-		r.iconImg.Image = r.badge.Image
-		r.iconImg.Resource = nil
-		r.iconImg.Show()
-		r.iconImg.Refresh()
-	} else if r.badge.Icon != nil {
-		r.iconImg.Resource = r.badge.Icon
-		r.iconImg.Image = nil
-		r.iconImg.Show()
-		r.iconImg.Refresh()
-	} else {
-		r.iconImg.Image = nil
-		r.iconImg.Resource = nil
-		r.iconImg.Hide()
-	}
-
 	sz := r.badge.Size()
 	if sz.Width <= 0 || sz.Height <= 0 {
 		sz = r.MinSize()
 	}
 	r.syncFrameSVG(sz)
+	if r.badge.hasImage() {
+		r.syncIconImage(sz, max(sz.Height-2, 0))
+		r.iconImg.Show()
+	} else {
+		r.iconImg.Image = nil
+		r.iconImg.Resource = nil
+		r.iconImg.Hide()
+	}
 	r.txt.Refresh()
 	r.Layout(r.badge.Size())
+}
+
+func (r *badgeRenderer) syncIconImage(badgeSize fyne.Size, innerH float32) {
+	w := int(badgeSize.Width + 0.5)
+	h := int(badgeSize.Height + 0.5)
+	if w <= 0 || h <= 0 || innerH <= 0 {
+		return
+	}
+
+	chamfer := int(r.badge.chamferSize() + 0.5)
+	resName := ""
+	if r.badge.Image == nil && r.badge.Icon != nil {
+		resName = r.badge.Icon.Name()
+	}
+	key := badgeImageKey{
+		w:       w,
+		h:       h,
+		corners: r.badge.CutCorners,
+		chamfer: chamfer,
+		img:     r.badge.Image,
+		resName: resName,
+	}
+	if key == r.lastImgKey && (r.iconImg.Image != nil || r.iconImg.Resource != nil) {
+		return
+	}
+	r.lastImgKey = key
+
+	src := r.badge.Image
+	if src == nil && r.badge.Icon != nil {
+		decoded, _, err := image.Decode(bytes.NewReader(r.badge.Icon.Content()))
+		if err == nil {
+			src = decoded
+		}
+	}
+
+	if src == nil {
+		// Non-raster resource (e.g. SVG icon): fall back to Resource rendering.
+		r.iconImg.FillMode = canvas.ImageFillContain
+		r.iconImg.Image = nil
+		r.iconImg.Resource = r.badge.Icon
+		r.iconImg.Refresh()
+		return
+	}
+
+	clipped := clipBadgeImage(src, float32(w), float32(h), innerH, r.badge.CutCorners, float32(chamfer))
+	r.iconImg.FillMode = canvas.ImageFillStretch
+	r.iconImg.Image = clipped
+	r.iconImg.Resource = nil
+	r.iconImg.Refresh()
 }
 
 func (r *badgeRenderer) syncFrameSVG(size fyne.Size) {
@@ -332,12 +392,14 @@ func (r *badgeRenderer) syncFrameSVG(size fyne.Size) {
 		fill:    r.fillColor,
 		border:  r.borderColor,
 	}
-	if key == r.lastKey && r.frame.Resource != nil {
+	if key == r.lastKey && r.fillFrame.Resource != nil && r.borderFrame.Resource != nil {
 		return
 	}
 	r.lastKey = key
-	r.frame.Resource = chamferedBoxSVG(float32(w), float32(h), r.badge.CutCorners, float32(chamfer), r.fillColor, r.borderColor)
-	r.frame.Refresh()
+	r.fillFrame.Resource = chamferedBoxSVG(float32(w), float32(h), r.badge.CutCorners, float32(chamfer), r.fillColor, color.NRGBA{})
+	r.borderFrame.Resource = chamferedBoxSVG(float32(w), float32(h), r.badge.CutCorners, float32(chamfer), color.NRGBA{}, r.borderColor)
+	r.fillFrame.Refresh()
+	r.borderFrame.Refresh()
 }
 
 func (r *badgeRenderer) resolveColors(th fyne.Theme) (fill, border, fg color.Color) {
@@ -375,6 +437,9 @@ func (r *badgeRenderer) resolveColors(th fyne.Theme) (fill, border, fg color.Col
 			}
 			return border, border, bgDark
 		case r.badge.hovered:
+			if r.badge.Variant == BadgeEmergency {
+				return blendColor(fill, border, 0.22), border, fgDefault
+			}
 			return blendColor(fill, border, 0.22), border, fg
 		}
 	}
@@ -436,14 +501,96 @@ func chamferedBoxSVG(w, h float32, corners CornerMask, chamfer float32, fill, bo
 		border.R, border.G, border.B, border.A,
 	)
 
+	fillAttr := `fill="none"`
+	if fill.A > 0 {
+		fillAttr = fmt.Sprintf(`fill="#%02x%02x%02x" fill-opacity="%.3f"`, fill.R, fill.G, fill.B, float64(fill.A)/255.0)
+	}
+	strokeAttr := `stroke="none"`
+	if border.A > 0 {
+		strokeAttr = fmt.Sprintf(`stroke="#%02x%02x%02x" stroke-opacity="%.3f" stroke-width="1" stroke-linejoin="miter"`, border.R, border.G, border.B, float64(border.A)/255.0)
+	}
+
 	svg := fmt.Sprintf(
-		`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 %.1f %.1f">`+
-			`<polygon points="%s" fill="#%02x%02x%02x" fill-opacity="%.3f" stroke="#%02x%02x%02x" stroke-opacity="%.3f" stroke-width="1" stroke-linejoin="miter"/>`+
-			`</svg>`,
-		w, h,
-		b.String(),
-		fill.R, fill.G, fill.B, float64(fill.A)/255.0,
-		border.R, border.G, border.B, float64(border.A)/255.0,
+		`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 %.1f %.1f"><polygon points="%s" %s %s/></svg>`,
+		w, h, b.String(), fillAttr, strokeAttr,
 	)
 	return fyne.NewStaticResource(name, []byte(svg))
+}
+
+// clipBadgeImage renders src into a square NRGBA buffer positioned flush at (1, 1)
+// of size innerH x innerH inside a badge of size (w, h), clipping any corners cut by
+// corners with smooth anti-aliasing along the 45-degree chamfer lines.
+func clipBadgeImage(src image.Image, w, h, innerH float32, corners CornerMask, chamfer float32) image.Image {
+	sb := src.Bounds()
+	if sb.Empty() || innerH <= 0 {
+		return src
+	}
+
+	const inset float32 = 0.5
+	x0, y0 := inset, inset
+	x1, y1 := max(w-inset, inset+1), max(h-inset, inset+1)
+	maxC := min((y1-y0)*0.65, (x1-x0)*0.45)
+	c := clampFloat32(chamfer, 0, max(maxC, 0))
+
+	if corners == CornerNone || c <= 0 {
+		return src
+	}
+
+	// Render at 2x display pixels (at least source resolution) for crisp diagonal anti-aliasing.
+	dim := max(int(math.Ceil(float64(innerH*2))), max(sb.Dx(), sb.Dy()))
+	dim = min(max(dim, 24), 256)
+
+	dst := image.NewNRGBA(image.Rect(0, 0, dim, dim))
+	invSqrt2 := float32(1.0 / math.Sqrt2)
+	scale := innerH / float32(dim)
+
+	for py := 0; py < dim; py++ {
+		// Badge coordinate of this pixel center (image sits at x=1, y=1).
+		by := 1 + (float32(py)+0.5)*scale
+		sy := sb.Min.Y + (py*sb.Dy())/dim
+
+		for px := 0; px < dim; px++ {
+			bx := 1 + (float32(px)+0.5)*scale
+
+			// Minimum signed distance (in badge dp) inside all active chamfer half-planes.
+			minDist := float32(1e6)
+			if corners&CornerTopLeft != 0 {
+				d := ((bx - x0) + (by - y0) - c) * invSqrt2
+				if d < minDist {
+					minDist = d
+				}
+			}
+			if corners&CornerBottomLeft != 0 {
+				d := ((bx - x0) + (y1 - by) - c) * invSqrt2
+				if d < minDist {
+					minDist = d
+				}
+			}
+			if corners&CornerTopRight != 0 {
+				d := ((x1 - bx) + (by - y0) - c) * invSqrt2
+				if d < minDist {
+					minDist = d
+				}
+			}
+			if corners&CornerBottomRight != 0 {
+				d := ((x1 - bx) + (y1 - by) - c) * invSqrt2
+				if d < minDist {
+					minDist = d
+				}
+			}
+
+			if minDist <= -0.5 {
+				continue // Fully outside cut corner -> transparent
+			}
+
+			sx := sb.Min.X + (px*sb.Dx())/dim
+			col := color.NRGBAModel.Convert(src.At(sx, sy)).(color.NRGBA)
+			if minDist < 0.5 {
+				cov := minDist + 0.5
+				col.A = uint8(float32(col.A)*cov + 0.5)
+			}
+			dst.SetNRGBA(px, py, col)
+		}
+	}
+	return dst
 }

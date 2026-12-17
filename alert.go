@@ -15,10 +15,11 @@ import (
 type AlertVariant int
 
 const (
-	AlertWarning AlertVariant = iota // Amber thick border + 8px left rail
-	AlertNominal                     // Mint thick border + 8px left rail
-	AlertDanger                      // Alert-red thick border + extra-wide 16px hazard rail
-	AlertInfo                        // Blue thick border + 8px left rail
+	AlertWarning     AlertVariant = iota // Amber (Primary) thick border + 8px left rail
+	AlertNominal                         // Mint (Secondary) thick border + 8px left rail
+	AlertAlternative                     // Blue (Alternative) thick border + 8px left rail
+	AlertDanger                          // Alert-red thick border + extra-wide 16px hazard rail
+	AlertInfo                            // Grey (Information) thick border + 8px left rail
 )
 
 // Alert is an EVA-UI status/emergency banner with a thick outer border, a heavy
@@ -300,8 +301,9 @@ func (r *alertRenderer) Refresh() {
 	fg := resolveColor(th, theme.ColorNameForeground, PaletteOriginal.Foreground)
 	amber := resolveColor(th, ColorNameAmber, PaletteOriginal.Amber)
 	mint := resolveColor(th, ColorNameMint, PaletteOriginal.Mint)
-	alert := resolveColor(th, ColorNameAlert, PaletteOriginal.Alert)
 	blue := resolveColor(th, ColorNameBlue, PaletteOriginal.Blue)
+	alert := resolveColor(th, ColorNameAlert, PaletteOriginal.Alert)
+	info := resolveColor(th, ColorNameInfo, PaletteOriginal.Info)
 
 	var accent color.Color = amber
 	var fillBg color.Color = blendColor(panelBg, amber, 0.05)
@@ -310,12 +312,15 @@ func (r *alertRenderer) Refresh() {
 	case AlertNominal:
 		accent = mint
 		fillBg = blendColor(panelBg, mint, 0.04)
+	case AlertAlternative:
+		accent = blue
+		fillBg = blendColor(panelBg, blue, 0.05)
 	case AlertDanger:
 		accent = alert
 		fillBg = blendColor(panelBg, alert, 0.08)
 	case AlertInfo:
-		accent = blue
-		fillBg = blendColor(panelBg, blue, 0.05)
+		accent = info
+		fillBg = blendColor(panelBg, info, 0.04)
 	}
 
 	r.accentColor = color.NRGBAModel.Convert(accent).(color.NRGBA)

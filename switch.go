@@ -10,15 +10,6 @@ import (
 	"fyne.io/fyne/v2/widget"
 )
 
-// SwitchTone selects the active accent color of a Switch.
-type SwitchTone int
-
-const (
-	SwitchToneDefault SwitchTone = iota // Amber when ON
-	SwitchToneConfirm                   // Mint when ON
-	SwitchToneAlert                     // Red when ON
-)
-
 // Switch is an EVA-UI sharp-cornered binary toggle switch with a rectangular track,
 // sliding square thumb, optional primary/secondary labels, and keyboard navigation.
 type Switch struct {
@@ -27,7 +18,7 @@ type Switch struct {
 	Label     string
 	SubLabel  string // Optional muted secondary caption beneath Label
 	Checked   bool
-	Tone      SwitchTone
+	Role      Role
 	OnChanged func(bool)
 
 	hovered bool
@@ -316,16 +307,9 @@ func (r *switchRenderer) Refresh() {
 	border := resolveColor(th, ColorNameBorder, PaletteOriginal.Border)
 	fg := resolveColor(th, theme.ColorNameForeground, PaletteOriginal.Foreground)
 	muted := resolveColor(th, ColorNameMuted, PaletteOriginal.Muted)
+	disabled := resolveColor(th, ColorNameDisabled, PaletteOriginal.Disabled)
 
-	var accent color.Color
-	switch r.sw.Tone {
-	case SwitchToneConfirm:
-		accent = resolveColor(th, ColorNameMint, PaletteOriginal.Mint)
-	case SwitchToneAlert:
-		accent = resolveColor(th, ColorNameAlert, PaletteOriginal.Alert)
-	default:
-		accent = resolveColor(th, ColorNameAmber, PaletteOriginal.Amber)
-	}
+	accent := roleColor(th, r.sw.Role)
 
 	r.labelTxt.Text = r.sw.Label
 	r.labelTxt.TextSize = textSize
@@ -339,11 +323,11 @@ func (r *switchRenderer) Refresh() {
 	switch {
 	case r.sw.Disabled():
 		r.track.FillColor = withAlpha(inputBg, 0x80)
-		r.track.StrokeColor = withAlpha(muted, 0x66)
-		r.thumb.FillColor = withAlpha(muted, 0x88)
+		r.track.StrokeColor = withAlpha(disabled, 0x88)
+		r.thumb.FillColor = disabled
 		r.onMark.FillColor = color.Transparent
-		r.labelTxt.Color = muted
-		r.subTxt.Color = withAlpha(muted, 0x88)
+		r.labelTxt.Color = disabled
+		r.subTxt.Color = disabled
 	default:
 		if r.sw.pressed {
 			r.rowBg.FillColor = withAlpha(accent, 0x22)

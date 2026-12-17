@@ -9,22 +9,34 @@ import (
 	"fyne.io/fyne/v2/widget"
 )
 
-// Panel frames content in a 1px sharp border with an optional subtle gradient title bar.
+// Panel frames content in a 1px sharp border styled by its semantic Role,
+// with an optional subtle role-tinted gradient title bar.
 type Panel struct {
 	widget.BaseWidget
 
 	Title   string
+	Role    Role
 	Content fyne.CanvasObject
 }
 
-// NewPanel wraps content inside an EVA-UI bordered panel.
-func NewPanel(title string, content fyne.CanvasObject) *Panel {
+// NewPanel wraps content inside an EVA-UI bordered panel styled for the given Role.
+func NewPanel(title string, role Role, content fyne.CanvasObject) *Panel {
 	p := &Panel{
 		Title:   title,
+		Role:    role,
 		Content: content,
 	}
 	p.ExtendBaseWidget(p)
 	return p
+}
+
+// SetRole updates the panel's semantic role and refreshes its border and header.
+func (p *Panel) SetRole(role Role) {
+	if p.Role == role {
+		return
+	}
+	p.Role = role
+	p.Refresh()
 }
 
 func (p *Panel) CreateRenderer() fyne.WidgetRenderer {
@@ -132,17 +144,18 @@ func (r *panelRenderer) Layout(size fyne.Size) {
 
 func (r *panelRenderer) Refresh() {
 	th := r.panel.Theme()
-	border := resolveColor(th, ColorNameBorder, PaletteOriginal.Border)
+	panelBg := resolveColor(th, ColorNamePanel, PaletteOriginal.Panel)
+	accent := roleColor(th, r.panel.Role)
 
-	r.bg.FillColor = resolveColor(th, ColorNamePanel, PaletteOriginal.Panel)
-	r.bg.StrokeColor = border
-	r.grad.StartColor = resolveColor(th, ColorNameTitleStart, PaletteOriginal.TitleStart)
-	r.grad.EndColor = resolveColor(th, ColorNameTitleEnd, PaletteOriginal.TitleEnd)
-	r.rule.FillColor = border
+	r.bg.FillColor = panelBg
+	r.bg.StrokeColor = accent
+	r.grad.StartColor = blendColor(panelBg, accent, 0.14)
+	r.grad.EndColor = panelBg
+	r.rule.FillColor = accent
 
 	r.title.Text = r.panel.Title
 	r.title.TextSize = th.Size(theme.SizeNameText)
-	r.title.Color = resolveColor(th, ColorNameAmber, PaletteOriginal.Amber)
+	r.title.Color = accent
 
 	r.bg.Refresh()
 	r.grad.Refresh()

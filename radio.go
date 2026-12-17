@@ -462,6 +462,7 @@ func (r *radioGroupRenderer) Refresh() {
 	amber := resolveColor(th, ColorNameAmber, PaletteOriginal.Amber)
 	fg := resolveColor(th, theme.ColorNameForeground, PaletteOriginal.Foreground)
 	muted := resolveColor(th, ColorNameMuted, PaletteOriginal.Muted)
+	disabledCol := resolveColor(th, ColorNameDisabled, PaletteOriginal.Disabled)
 
 	selIdx := r.rg.SelectedIndex()
 	focusIdx := selIdx
@@ -489,10 +490,10 @@ func (r *radioGroupRenderer) Refresh() {
 
 		if disabled {
 			ringFill = withAlpha(inputBg, 0x80)
-			ringStroke = withAlpha(muted, 0x66)
-			dotFill = withAlpha(muted, 0x88)
-			labelColor = muted
-			subColor = withAlpha(muted, 0x88)
+			ringStroke = withAlpha(disabledCol, 0x88)
+			dotFill = disabledCol
+			labelColor = disabledCol
+			subColor = disabledCol
 		} else {
 			switch {
 			case pressed:

@@ -763,14 +763,14 @@ func (r *menuRowRenderer) Refresh() {
 	panelBg := resolveColor(th, ColorNamePanel, PaletteOriginal.Panel)
 	amber := resolveColor(th, ColorNameAmber, PaletteOriginal.Amber)
 	fg := resolveColor(th, theme.ColorNameForeground, PaletteOriginal.Foreground)
-	muted := resolveColor(th, ColorNameMuted, PaletteOriginal.Muted)
+	disabled := resolveColor(th, ColorNameDisabled, PaletteOriginal.Disabled)
 
 	var accentColor color.Color
 	switch {
 	case r.row.item.Disabled:
 		r.bg.FillColor = panelBg
-		r.txt.Color = withAlpha(muted, 0x99)
-		accentColor = withAlpha(muted, 0x99)
+		r.txt.Color = disabled
+		accentColor = disabled
 	case r.row.active:
 		// Invert background and foreground on hover / keyboard highlight.
 		r.bg.FillColor = amber
