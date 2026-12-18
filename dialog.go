@@ -21,11 +21,12 @@ type Dialog struct {
 	Content     fyne.CanvasObject
 	Actions     []fyne.CanvasObject
 	Role        Role
-	Dismissible bool    // Allows backdrop click, top-right X button, and Esc to close
-	MinWidth    float32 // Minimum modal width (defaults to 420)
-	MinHeight   float32 // Optional minimum modal height (clamped to viewport)
-	FullScreen  bool    // When true, fills the entire viewport with 0px margin
-	OnDismiss   func()  // Fired whenever the dialog is closed via backdrop, X, Esc, or Hide()
+	Dismissible  bool    // Allows backdrop click, top-right X button, and Esc to close
+	MinWidth     float32 // Minimum modal width (defaults to 420)
+	MinHeight    float32 // Optional minimum modal height (clamped to viewport)
+	FullScreen   bool    // When true, fills the entire viewport with 0px margin
+	FlushContent bool    // Edge-to-edge body with elevated dark-grey header/footer bands (ideal for embedded Tabs)
+	OnDismiss    func()  // Fired whenever the dialog is closed via backdrop, X, Esc, or Hide()
 
 	canvas         fyne.Canvas
 	overlay        *dialogOverlay
@@ -252,10 +253,9 @@ type dialogOverlayRenderer struct {
 const dialogViewportMargin float32 = 24
 
 func (r *dialogOverlayRenderer) MinSize() fyne.Size {
-	if r.overlay.dlg.canvas != nil {
-		return r.overlay.dlg.canvas.Size()
-	}
-	return fyne.NewSize(460, 260)
+	// Never return canvas.Size() here: doing so locks the window's minimum size
+	// to its current size and prevents shrinking while a dialog is open.
+	return fyne.NewSize(280, 200)
 }
 
 func (r *dialogOverlayRenderer) Layout(size fyne.Size) {
@@ -271,7 +271,10 @@ func (r *dialogOverlayRenderer) Layout(size fyne.Size) {
 		w := max(size.Width, 1)
 		h := max(size.Height, 1)
 		fullH := frame.measureHeight(w)
-		frame.setScrollable(fullH > h && r.overlay.dlg.Content != nil)
+		allowScroll := !r.overlay.dlg.FlushContent && r.overlay.dlg.Content != nil
+		if frame.setScrollable(allowScroll && fullH > h) {
+			frame.Refresh()
+		}
 		frame.Move(fyne.NewPos(0, 0))
 		frame.Resize(fyne.NewSize(w, h))
 		return
@@ -285,11 +288,15 @@ func (r *dialogOverlayRenderer) Layout(size fyne.Size) {
 	minH := min(r.overlay.dlg.MinHeight, maxH)
 
 	var h float32
-	if fullH > maxH && r.overlay.dlg.Content != nil {
-		frame.setScrollable(true)
+	if !r.overlay.dlg.FlushContent && fullH > maxH && r.overlay.dlg.Content != nil {
+		if frame.setScrollable(true) {
+			frame.Refresh()
+		}
 		h = maxH
 	} else {
-		frame.setScrollable(false)
+		if frame.setScrollable(false) {
+			frame.Refresh()
+		}
 		h = max(min(fullH, maxH), minH)
 	}
 
@@ -358,10 +365,11 @@ func (f *dialogFrame) titleSize() float32 {
 	return f.Theme().Size(theme.SizeNameHeadingText)
 }
 
-func (f *dialogFrame) setScrollable(scrollable bool) {
+func (f *dialogFrame) setScrollable(scrollable bool) bool {
+	prev := f.bodyObj
 	if f.dlg.Content == nil {
 		f.bodyObj = nil
-		return
+		return prev != f.bodyObj
 	}
 	if scrollable {
 		if f.scroll == nil {
@@ -372,42 +380,54 @@ func (f *dialogFrame) setScrollable(scrollable bool) {
 		f.scroll = nil
 		f.bodyObj = f.dlg.Content
 	}
+	return prev != f.bodyObj
 }
 
 const (
-	dlgPadX       float32 = 22
-	dlgPadY       float32 = 20
-	dlgEyebrowGap float32 = 4
-	dlgSubGap     float32 = 6
-	dlgBodyGap    float32 = 16
-	dlgActionGap  float32 = 16
-	dlgCloseSize  float32 = 28
+	dlgPadX        float32 = 22
+	dlgPadY        float32 = 20
+	dlgFlushPadX   float32 = 18
+	dlgFlushHeader float32 = 12
+	dlgFlushFooter float32 = 10
+	dlgEyebrowGap  float32 = 4
+	dlgSubGap      float32 = 6
+	dlgBodyGap     float32 = 16
+	dlgActionGap   float32 = 16
+	dlgCloseSize   float32 = 28
 )
 
 func (f *dialogFrame) preferredWidth() float32 {
 	th := f.Theme()
 	baseSize := th.Size(theme.SizeNameText)
 
-	var w float32
+	var headerW float32
 	if f.dlg.Title != "" {
 		tw := fyne.MeasureText(f.dlg.Title, f.titleSize(), fyne.TextStyle{Bold: true}).Width
 		if f.closeBtn != nil {
 			tw += dlgCloseSize + 14
 		}
-		w = max(w, tw)
+		headerW = max(headerW, tw)
 	}
 	if f.dlg.Eyebrow != "" {
 		ew := fyne.MeasureText(f.dlg.Eyebrow, max(baseSize-2, 10), fyne.TextStyle{Bold: true}).Width
 		if f.closeBtn != nil {
 			ew += dlgCloseSize + 14
 		}
-		w = max(w, ew)
-	}
-	if f.dlg.Content != nil {
-		w = max(w, f.dlg.Content.MinSize().Width)
+		headerW = max(headerW, ew)
 	}
 	if f.actionRow != nil {
-		w = max(w, f.actionRow.MinSize().Width)
+		headerW = max(headerW, f.actionRow.MinSize().Width)
+	}
+	if f.dlg.FlushContent {
+		w := headerW + 2 + dlgFlushPadX*2
+		if f.dlg.Content != nil {
+			w = max(w, f.dlg.Content.MinSize().Width+2)
+		}
+		return w
+	}
+	w := headerW
+	if f.dlg.Content != nil {
+		w = max(w, f.dlg.Content.MinSize().Width)
 	}
 	return w + 2 + dlgPadX*2
 }
@@ -415,9 +435,11 @@ func (f *dialogFrame) preferredWidth() float32 {
 func (f *dialogFrame) measureHeight(width float32) float32 {
 	th := f.Theme()
 	baseSize := th.Size(theme.SizeNameText)
-	innerW := max(width-2-dlgPadX*2, 120)
-
-	h := float32(1) + dlgPadY // top border + top padding
+	padX := dlgPadX
+	if f.dlg.FlushContent {
+		padX = dlgFlushPadX
+	}
+	innerW := max(width-2-padX*2, 120)
 
 	topBlockH := float32(0)
 	if f.dlg.Eyebrow != "" {
@@ -431,30 +453,43 @@ func (f *dialogFrame) measureHeight(width float32) float32 {
 	if f.closeBtn != nil {
 		topBlockH = max(topBlockH, dlgCloseSize)
 	}
-	h += topBlockH
 
+	subH := float32(0)
 	if f.subtitle != nil {
 		// Pre-size wrapped label to innerW so MinSize returns accurate wrapped height.
 		f.subtitle.Resize(fyne.NewSize(innerW, 1))
-		h += dlgSubGap + f.subtitle.MinSize().Height
+		subH = dlgSubGap + f.subtitle.MinSize().Height
 	}
 
+	if f.dlg.FlushContent {
+		h := float32(1) + dlgFlushHeader + topBlockH + subH + dlgFlushHeader + 1
+		if f.dlg.Content != nil {
+			h += f.dlg.Content.MinSize().Height
+		}
+		if f.actionRow != nil {
+			h += 1 + dlgFlushFooter*2 + f.actionRow.MinSize().Height
+		}
+		return h + 1
+	}
+
+	h := float32(1) + dlgPadY + topBlockH + subH
 	if f.dlg.Content != nil {
 		h += dlgBodyGap + f.dlg.Content.MinSize().Height
 	}
-
 	if f.actionRow != nil {
 		h += dlgActionGap + 1 + 14 + f.actionRow.MinSize().Height
 	}
-
-	h += dlgPadY + 1 // bottom padding + bottom border
-	return h
+	return h + dlgPadY + 1
 }
 
 func (f *dialogFrame) CreateRenderer() fyne.WidgetRenderer {
 	bg := canvas.NewRectangle(color.Transparent)
 	bg.CornerRadius = 0
 	bg.StrokeWidth = 1
+
+	headerBg := canvas.NewRectangle(color.Transparent)
+	headerRule := canvas.NewRectangle(color.Transparent)
+	footerBg := canvas.NewRectangle(color.Transparent)
 
 	eyebrow := canvas.NewText(f.dlg.Eyebrow, color.White)
 	eyebrow.TextStyle = fyne.TextStyle{Bold: true}
@@ -468,6 +503,9 @@ func (f *dialogFrame) CreateRenderer() fyne.WidgetRenderer {
 	r := &dialogFrameRenderer{
 		frame:      f,
 		bg:         bg,
+		headerBg:   headerBg,
+		headerRule: headerRule,
+		footerBg:   footerBg,
 		eyebrow:    eyebrow,
 		title:      title,
 		actionRule: actionRule,
@@ -479,6 +517,9 @@ func (f *dialogFrame) CreateRenderer() fyne.WidgetRenderer {
 type dialogFrameRenderer struct {
 	frame      *dialogFrame
 	bg         *canvas.Rectangle
+	headerBg   *canvas.Rectangle
+	headerRule *canvas.Rectangle
+	footerBg   *canvas.Rectangle
 	eyebrow    *canvas.Text
 	title      *canvas.Text
 	actionRule *canvas.Rectangle
@@ -494,9 +535,17 @@ func (r *dialogFrameRenderer) Layout(size fyne.Size) {
 	r.bg.Move(fyne.NewPos(0, 0))
 	r.bg.Resize(size)
 
-	innerX := float32(1) + dlgPadX
-	innerW := max(size.Width-2-dlgPadX*2, 0)
-	y := float32(1) + dlgPadY
+	flush := r.frame.dlg.FlushContent
+	padX := dlgPadX
+	padTop := dlgPadY
+	if flush {
+		padX = dlgFlushPadX
+		padTop = dlgFlushHeader
+	}
+
+	innerX := float32(1) + padX
+	innerW := max(size.Width-2-padX*2, 0)
+	y := float32(1) + padTop
 
 	// Reserve space on the right of the header block if the X close button is present.
 	titleAreaW := innerW
@@ -540,6 +589,53 @@ func (r *dialogFrameRenderer) Layout(size fyne.Size) {
 		y += sh
 	}
 
+	if flush {
+		headerBottom := y + dlgFlushHeader
+		r.headerBg.Show()
+		r.headerBg.Move(fyne.NewPos(1, 1))
+		r.headerBg.Resize(fyne.NewSize(max(size.Width-2, 0), max(headerBottom-1, 0)))
+
+		r.headerRule.Show()
+		r.headerRule.Move(fyne.NewPos(1, headerBottom))
+		r.headerRule.Resize(fyne.NewSize(max(size.Width-2, 0), 1))
+
+		bottomLimit := size.Height - 1
+		if r.frame.actionRow != nil {
+			am := r.frame.actionRow.MinSize()
+			footerH := am.Height + dlgFlushFooter*2
+			footerTop := max(size.Height-1-footerH, headerBottom+1)
+
+			r.footerBg.Show()
+			r.footerBg.Move(fyne.NewPos(1, footerTop))
+			r.footerBg.Resize(fyne.NewSize(max(size.Width-2, 0), max(size.Height-1-footerTop, 0)))
+
+			r.actionRule.Show()
+			r.actionRule.Move(fyne.NewPos(1, footerTop))
+			r.actionRule.Resize(fyne.NewSize(max(size.Width-2, 0), 1))
+
+			actW := min(am.Width, innerW)
+			r.frame.actionRow.Move(fyne.NewPos(innerX+max(innerW-actW, 0), footerTop+dlgFlushFooter))
+			r.frame.actionRow.Resize(fyne.NewSize(actW, am.Height))
+
+			bottomLimit = footerTop
+		} else {
+			r.footerBg.Hide()
+			r.actionRule.Hide()
+		}
+
+		if r.frame.bodyObj != nil {
+			bodyY := headerBottom + 1
+			bodyH := max(bottomLimit-bodyY, 0)
+			r.frame.bodyObj.Move(fyne.NewPos(1, bodyY))
+			r.frame.bodyObj.Resize(fyne.NewSize(max(size.Width-2, 0), bodyH))
+		}
+		return
+	}
+
+	r.headerBg.Hide()
+	r.headerRule.Hide()
+	r.footerBg.Hide()
+
 	// Pin the bottom action row and subtle divider above the bottom padding.
 	bottomLimit := size.Height - 1 - dlgPadY
 	if r.frame.actionRow != nil {
@@ -571,12 +667,22 @@ func (r *dialogFrameRenderer) Refresh() {
 	th := r.frame.Theme()
 	baseSize := th.Size(theme.SizeNameText)
 
+	bgColor := resolveColor(th, theme.ColorNameBackground, PaletteOriginal.Background)
 	panelBg := resolveColor(th, ColorNamePanel, PaletteOriginal.Panel)
+	surface2 := resolveColor(th, ColorNameSurface2, PaletteOriginal.Surface2)
 	muted := resolveColor(th, ColorNameMuted, PaletteOriginal.Muted)
 	accent := roleColor(th, r.frame.dlg.Role)
 
-	r.bg.FillColor = panelBg
+	if r.frame.dlg.FlushContent {
+		r.bg.FillColor = bgColor
+	} else {
+		r.bg.FillColor = panelBg
+	}
 	r.bg.StrokeColor = accent
+
+	r.headerBg.FillColor = surface2
+	r.headerRule.FillColor = withAlpha(muted, 0x38)
+	r.footerBg.FillColor = surface2
 
 	r.eyebrow.Text = r.frame.dlg.Eyebrow
 	r.eyebrow.TextSize = max(baseSize-2, 10)
@@ -586,12 +692,16 @@ func (r *dialogFrameRenderer) Refresh() {
 	r.title.TextSize = r.frame.titleSize()
 	r.title.Color = accent
 
-	r.actionRule.FillColor = withAlpha(muted, 0x55)
+	if r.frame.dlg.FlushContent {
+		r.actionRule.FillColor = withAlpha(muted, 0x38)
+	} else {
+		r.actionRule.FillColor = withAlpha(muted, 0x55)
+	}
 
 	// Object order determines both draw order and Tab focus traversal:
 	// content first -> bottom actions -> close button last (so Tab lands straight on form inputs).
 	r.objects = r.objects[:0]
-	r.objects = append(r.objects, r.bg, r.eyebrow, r.title)
+	r.objects = append(r.objects, r.bg, r.headerBg, r.headerRule, r.footerBg, r.eyebrow, r.title)
 	if r.frame.subtitle != nil {
 		r.objects = append(r.objects, r.frame.subtitle)
 	}
@@ -607,6 +717,9 @@ func (r *dialogFrameRenderer) Refresh() {
 	}
 
 	r.bg.Refresh()
+	r.headerBg.Refresh()
+	r.headerRule.Refresh()
+	r.footerBg.Refresh()
 	r.eyebrow.Refresh()
 	r.title.Refresh()
 	r.actionRule.Refresh()

@@ -84,11 +84,12 @@ type Tabs struct {
 	Items      []*TabItem
 	Location   TabLocation
 	Role       Role
-	BarPadding TabPadding        // Optional inset padding inside the tab strip
-	BarWidth   float32           // Optional fixed rail width in TabLocationLeading (0 = auto)
-	BarFooter  fyne.CanvasObject // Optional footer pinned below the leading tab strip (TabLocationLeading)
-	Borderless bool              // Omit outer frame borders and draw only the crisp seam divider
-	OnSelected func(*TabItem)
+	BarPadding   TabPadding        // Optional inset padding inside the tab strip
+	BarWidth     float32           // Optional fixed rail width in TabLocationLeading (0 = auto)
+	BarFooter    fyne.CanvasObject // Optional footer pinned below the leading tab strip (TabLocationLeading)
+	StripSurface bool              // Shade the tab strip background with Surface2 (slightly brighter dark grey)
+	Borderless   bool              // Omit outer frame borders and draw only the crisp seam divider
+	OnSelected   func(*TabItem)
 
 	selected int
 	bar      *tabBar
@@ -557,6 +558,7 @@ func (r *tabsRenderer) Refresh() {
 
 	th := r.tabs.Theme()
 	normalBg := resolveColor(th, theme.ColorNameBackground, PaletteOriginal.Background)
+	surface2 := resolveColor(th, ColorNameSurface2, PaletteOriginal.Surface2)
 	accent := roleColor(th, r.tabs.activeRole())
 	info := resolveColor(th, ColorNameInfo, PaletteOriginal.Info)
 
@@ -564,7 +566,11 @@ func (r *tabsRenderer) Refresh() {
 	stripBorder := withAlpha(info, 0x44)
 
 	r.paneBg.FillColor = normalBg
-	r.stripBg.FillColor = normalBg
+	if r.tabs.StripSurface {
+		r.stripBg.FillColor = surface2
+	} else {
+		r.stripBg.FillColor = normalBg
+	}
 	if r.tabs.Borderless {
 		r.paneBg.StrokeWidth = 0
 		r.paneBg.StrokeColor = color.Transparent

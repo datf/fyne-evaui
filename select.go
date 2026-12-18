@@ -250,9 +250,17 @@ func (s *Select) openMenu() {
 	)
 
 	menuW := max(s.Size().Width, framed.MinSize().Width)
+	maxMenuW := max(cnv.Size().Width-16, 160)
+	if menuW > maxMenuW {
+		menuW = maxMenuW
+	}
 	menuH := contentH + 2 // 1px top + 1px bottom border
 
 	pos := fyne.CurrentApp().Driver().AbsolutePositionForObject(s)
+	x := pos.X
+	if x+menuW > cnv.Size().Width-8 {
+		x = max(cnv.Size().Width-menuW-8, 8)
+	}
 	y := pos.Y + s.Size().Height + 2
 	if y+menuH > cnv.Size().Height && pos.Y-menuH-2 >= 0 {
 		y = pos.Y - menuH - 2
@@ -266,7 +274,7 @@ func (s *Select) openMenu() {
 		s.popup = nil
 		s.Refresh()
 	})
-	s.popup.ShowAtPosition(fyne.NewPos(pos.X, y))
+	s.popup.ShowAtPosition(fyne.NewPos(x, y))
 	s.popup.Resize(fyne.NewSize(menuW, menuH))
 
 	// Move keyboard focus into the overlay menu so arrows/Enter/Esc drive it.
@@ -310,6 +318,7 @@ type selectRenderer struct {
 	bg        *canvas.Rectangle
 	txt       *canvas.Text
 	arrow     *canvas.Image
+	fullText  string
 	lastArrow color.NRGBA
 	objects   []fyne.CanvasObject
 }
@@ -317,25 +326,22 @@ type selectRenderer struct {
 const (
 	selectPadX      float32 = 10
 	selectArrowSize float32 = 9
+	selectMinWidth  float32 = 140
 )
 
 func (r *selectRenderer) MinSize() fyne.Size {
 	textSize := r.sel.Theme().Size(theme.SizeNameText)
 	r.txt.TextSize = textSize
-
-	label := r.sel.Selected
-	if label == "" {
-		label = r.sel.PlaceHolder
-	}
-	maxW := fyne.MeasureText(label, textSize, r.txt.TextStyle).Width
-	for _, opt := range r.sel.Options {
-		w := fyne.MeasureText(opt, textSize, r.txt.TextStyle).Width
-		if w > maxW {
-			maxW = w
-		}
-	}
 	h := fyne.MeasureText("Mg", textSize, r.txt.TextStyle).Height
-	return fyne.NewSize(max(maxW+selectPadX*2+selectArrowSize+14, 140), max(h+14, 32))
+	return fyne.NewSize(selectMinWidth, max(h+14, 32))
+}
+
+func (r *selectRenderer) fitText(availW float32) {
+	if availW <= 0 {
+		r.txt.Text = ""
+		return
+	}
+	r.txt.Text = truncateToWidth(r.fullText, availW, r.txt.TextSize, r.txt.TextStyle)
 }
 
 func (r *selectRenderer) Layout(size fyne.Size) {
@@ -346,9 +352,11 @@ func (r *selectRenderer) Layout(size fyne.Size) {
 	r.arrow.Move(fyne.NewPos(arrowX, (size.Height-selectArrowSize)/2))
 	r.arrow.Resize(fyne.NewSize(selectArrowSize, selectArrowSize))
 
+	availW := max(arrowX-selectPadX-8, 0)
+	r.fitText(availW)
 	tm := r.txt.MinSize()
 	r.txt.Move(fyne.NewPos(selectPadX, (size.Height-tm.Height)/2))
-	r.txt.Resize(fyne.NewSize(max(arrowX-selectPadX-8, 0), tm.Height))
+	r.txt.Resize(fyne.NewSize(availW, tm.Height))
 }
 
 func (r *selectRenderer) Refresh() {
@@ -363,11 +371,17 @@ func (r *selectRenderer) Refresh() {
 	disabled := resolveColor(th, ColorNameDisabled, PaletteOriginal.Disabled)
 
 	if r.sel.Selected != "" {
-		r.txt.Text = r.sel.Selected
+		r.fullText = r.sel.Selected
 		r.txt.Color = fg
 	} else {
-		r.txt.Text = r.sel.PlaceHolder
+		r.fullText = r.sel.PlaceHolder
 		r.txt.Color = muted
+	}
+	if sz := r.sel.Size(); sz.Width > 0 {
+		arrowX := max(sz.Width-selectPadX-selectArrowSize, 0)
+		r.fitText(max(arrowX-selectPadX-8, 0))
+	} else {
+		r.txt.Text = r.fullText
 	}
 
 	arrowColor := accent
@@ -684,9 +698,11 @@ func (r *selectOptionRenderer) Layout(size fyne.Size) {
 	r.tri.Move(fyne.NewPos((optionGutterW-optionTriSize)/2, (size.Height-optionTriSize)/2))
 	r.tri.Resize(fyne.NewSize(optionTriSize, optionTriSize))
 
+	availW := max(size.Width-optionGutterW-optionPadRight, 0)
+	r.txt.Text = truncateToWidth(r.opt.label, availW, r.txt.TextSize, r.txt.TextStyle)
 	tm := r.txt.MinSize()
 	r.txt.Move(fyne.NewPos(optionGutterW, (size.Height-tm.Height)/2))
-	r.txt.Resize(fyne.NewSize(max(size.Width-optionGutterW-optionPadRight, 0), tm.Height))
+	r.txt.Resize(fyne.NewSize(availW, tm.Height))
 }
 
 func (r *selectOptionRenderer) Refresh() {
@@ -769,5 +785,34 @@ func triangleSVG(name, points string, c color.NRGBA) fyne.Resource {
 		points, c.R, c.G, c.B, float64(c.A)/255.0,
 	)
 	return fyne.NewStaticResource(name, []byte(svg))
+}
+
+func truncateToWidth(text string, maxW, textSize float32, style fyne.TextStyle) string {
+	if text == "" || maxW <= 0 {
+		return ""
+	}
+	if fyne.MeasureText(text, textSize, style).Width <= maxW {
+		return text
+	}
+	const ellipsis = "…"
+	ellW := fyne.MeasureText(ellipsis, textSize, style).Width
+	if ellW > maxW {
+		return ""
+	}
+	runes := []rune(text)
+	lo, hi := 0, len(runes)
+	for lo < hi {
+		mid := (lo + hi + 1) / 2
+		w := fyne.MeasureText(string(runes[:mid])+ellipsis, textSize, style).Width
+		if w <= maxW {
+			lo = mid
+		} else {
+			hi = mid - 1
+		}
+	}
+	if lo == 0 {
+		return ellipsis
+	}
+	return string(runes[:lo]) + ellipsis
 }
 
