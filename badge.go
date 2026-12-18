@@ -50,7 +50,8 @@ type Badge struct {
 	Text              string
 	Variant           BadgeVariant
 	CutCorners        CornerMask
-	Chamfer           float32       // Diagonal cut size in dp (defaults to 8)
+	Chamfer           float32       // Diagonal cut size in dp (defaults to 8, or 6 when Compact)
+	Compact           bool          // Smaller caption-sized badge with tighter vertical padding
 	Icon              fyne.Resource // Optional left icon/image resource
 	Image             image.Image   // Optional decoded left image (takes precedence over Icon)
 	OnTapped          func()
@@ -167,10 +168,13 @@ func (b *Badge) hasImage() bool {
 }
 
 func (b *Badge) chamferSize() float32 {
-	if b.Chamfer <= 0 {
-		return 8
+	if b.Chamfer > 0 {
+		return b.Chamfer
 	}
-	return b.Chamfer
+	if b.Compact {
+		return 6
+	}
+	return 8
 }
 
 func (b *Badge) CreateRenderer() fyne.WidgetRenderer {
@@ -231,6 +235,9 @@ const (
 )
 
 func (r *badgeRenderer) textSize() float32 {
+	if r.badge.Compact {
+		return max(r.badge.Theme().Size(theme.SizeNameCaptionText)-1, 10)
+	}
 	return max(r.badge.Theme().Size(theme.SizeNameText)-1, 11)
 }
 
@@ -258,7 +265,13 @@ func (r *badgeRenderer) MinSize() fyne.Size {
 		lineH = fyne.MeasureText("Mg", ts, r.txt.TextStyle).Height
 	}
 
-	h := max(lineH+badgePadY*2+2, 20)
+	padY := badgePadY
+	minH := float32(20)
+	if r.badge.Compact {
+		padY = 1
+		minH = 16
+	}
+	h := max(lineH+padY*2+2, minH)
 	innerH := max(h-2, 0)
 
 	leftCut := r.leftChamfer()

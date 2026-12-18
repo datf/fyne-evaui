@@ -33,6 +33,7 @@ type InputGroup struct {
 	BorderWidth   float32 // Resting outer border thickness in dp (defaults to 1)
 
 	centerFocused bool
+	centerInner   fyne.CanvasObject
 	centerWrap    fyne.CanvasObject
 }
 
@@ -58,8 +59,12 @@ func NewInputGroup(leading, center, trailing fyne.CanvasObject) *InputGroup {
 	}
 
 	if center != nil {
-		// Strip Entry's native inner border/focus box while preserving dynamic theme & cursor.
-		g.centerWrap = container.NewThemeOverride(center, &groupCenterTheme{})
+		// Override Entry's input background to match the group surface while preserving
+		// SizeNameInputBorder and ColorNamePrimary so Fyne's blinking cursor stays visible.
+		// Clipping the outer border thickness hides Entry's native border cleanly in all states.
+		themed := container.NewThemeOverride(center, &groupCenterTheme{})
+		g.centerInner = container.New(&groupCenterClipLayout{}, themed)
+		g.centerWrap = container.NewClip(g.centerInner)
 		if ta, ok := center.(*TextArea); ok {
 			prevFocus := ta.OnFocusChanged
 			ta.OnFocusChanged = func(focused bool) {
@@ -190,8 +195,8 @@ func (r *inputGroupRenderer) MinSize() fyne.Size {
 		w += r.group.resolvedLeadingWidth() + inputGroupDivW
 		h = max(h, r.group.Leading.MinSize().Height)
 	}
-	if r.group.centerWrap != nil {
-		cm := r.group.centerWrap.MinSize()
+	if r.group.centerInner != nil {
+		cm := r.group.centerInner.MinSize()
 		w += max(cm.Width, 80)
 		h = max(h, cm.Height)
 	}
@@ -267,9 +272,9 @@ func (r *inputGroupRenderer) Layout(size fyne.Size) {
 		r.divRight.Hide()
 	}
 
-	if r.group.centerWrap != nil {
+	if r.group.centerWrap != nil && r.group.centerInner != nil {
 		cw := max(rightX-leftX, 0)
-		cmH := ceilPx(r.group.centerWrap.MinSize().Height)
+		cmH := ceilPx(r.group.centerInner.MinSize().Height)
 		if cmH > 0 && cmH < innerH {
 			// Vertically center single-line inputs when controls are taller than one row.
 			cy := innerY + snapPx((innerH-cmH)/2)
@@ -322,7 +327,38 @@ func (r *inputGroupRenderer) Refresh() {
 func (r *inputGroupRenderer) Objects() []fyne.CanvasObject { return r.objects }
 func (r *inputGroupRenderer) Destroy()                     {}
 
-// --- Dynamic Theme Override for Borderless Embedded Entry ---
+// --- Dynamic Theme Override & Border-Clipping Wrapper for Embedded Entry ---
+
+type groupCenterClipLayout struct{}
+
+func (l *groupCenterClipLayout) borderBleed() float32 {
+	var th fyne.Theme
+	if a := fyne.CurrentApp(); a != nil {
+		th = a.Settings().Theme()
+	}
+	if th == nil {
+		th = theme.DefaultTheme()
+	}
+	return max(ceilPx(th.Size(theme.SizeNameInputBorder)), 1)
+}
+
+func (l *groupCenterClipLayout) MinSize(objs []fyne.CanvasObject) fyne.Size {
+	if len(objs) == 0 {
+		return fyne.NewSize(0, 0)
+	}
+	bleed := l.borderBleed()
+	m := objs[0].MinSize()
+	return fyne.NewSize(max(m.Width-bleed*2, 0), max(m.Height-bleed*2, 0))
+}
+
+func (l *groupCenterClipLayout) Layout(objs []fyne.CanvasObject, size fyne.Size) {
+	if len(objs) == 0 {
+		return
+	}
+	bleed := l.borderBleed()
+	objs[0].Move(fyne.NewPos(-bleed, -bleed))
+	objs[0].Resize(fyne.NewSize(size.Width+bleed*2, size.Height+bleed*2))
+}
 
 type groupCenterTheme struct{}
 
@@ -337,7 +373,7 @@ func (t *groupCenterTheme) base() fyne.Theme {
 
 func (t *groupCenterTheme) Color(name fyne.ThemeColorName, variant fyne.ThemeVariant) color.Color {
 	switch name {
-	case theme.ColorNameInputBorder, theme.ColorNameFocus:
+	case theme.ColorNameInputBorder:
 		return color.Transparent
 	case theme.ColorNameInputBackground:
 		return t.base().Color(theme.ColorNameBackground, variant)
@@ -355,9 +391,7 @@ func (t *groupCenterTheme) Icon(name fyne.ThemeIconName) fyne.Resource {
 }
 
 func (t *groupCenterTheme) Size(name fyne.ThemeSizeName) float32 {
-	if name == theme.SizeNameInputBorder {
-		return 0
-	}
+	// Keep SizeNameInputBorder intact because Fyne uses it as the Entry cursor width.
 	return t.base().Size(name)
 }
 

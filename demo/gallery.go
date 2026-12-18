@@ -300,6 +300,32 @@ func main() {
 		logAction("CHANNEL -> " + item.Text)
 	}
 
+	// Profile/settings footer pinned at the bottom of the leading tab rail.
+	epAvatar := evaui.NewBadge("EP", evaui.BadgeAmber)
+	epAvatar.CutCorners = evaui.CornerTopRight
+	epName := canvas.NewText("ELI PARK", color.White)
+	epName.TextStyle = fyne.TextStyle{Bold: true}
+	epName.TextSize = 13
+	epStatus := canvas.NewText("P2P // ONLINE", evaui.Color(nil, evaui.ColorNameMint))
+	epStatus.TextSize = 11
+	epSettingsBtn := evaui.NewButton("≡", evaui.RoleAlternative, func() {
+		logAction("PROFILE // SETTINGS")
+	})
+	epSettingsBtn.Compact = true
+	epBox := evaui.NewPanel("", evaui.RoleInformation, container.NewBorder(
+		nil, nil,
+		container.NewCenter(epAvatar),
+		container.NewCenter(epSettingsBtn),
+		container.NewVBox(layout.NewSpacer(), epName, epStatus, layout.NewSpacer()),
+	))
+	epBox.Tight = true
+	footerRule := canvas.NewRectangle(evaui.Color(nil, evaui.ColorNameBorderSoft))
+	footerRule.SetMinSize(fyne.NewSize(1, 1))
+	sidebarTabs.BarFooter = container.NewVBox(
+		footerRule,
+		container.NewPadded(epBox),
+	)
+
 	// Forward badge clicks to select their parent tab
 	voiceBadge.OnTapped = func() { sidebarTabs.Select(sundayTab) }
 	unreadBadge.OnTapped = func() { sidebarTabs.Select(samTab) }

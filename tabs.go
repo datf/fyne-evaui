@@ -84,9 +84,10 @@ type Tabs struct {
 	Items      []*TabItem
 	Location   TabLocation
 	Role       Role
-	BarPadding TabPadding // Optional inset padding inside the tab strip
-	BarWidth   float32    // Optional fixed rail width in TabLocationLeading (0 = auto)
-	Borderless bool       // Omit outer frame borders and draw only the crisp seam divider
+	BarPadding TabPadding        // Optional inset padding inside the tab strip
+	BarWidth   float32           // Optional fixed rail width in TabLocationLeading (0 = auto)
+	BarFooter  fyne.CanvasObject // Optional footer pinned below the leading tab strip (TabLocationLeading)
+	Borderless bool              // Omit outer frame borders and draw only the crisp seam divider
 	OnSelected func(*TabItem)
 
 	selected int
@@ -146,6 +147,15 @@ func (t *Tabs) SetTabLocation(loc TabLocation) {
 
 func (t *Tabs) isSelectable(idx int) bool {
 	return idx >= 0 && idx < len(t.Items) && t.Items[idx] != nil && !t.Items[idx].IsHeading
+}
+
+func (t *Tabs) hasContent() bool {
+	for _, item := range t.Items {
+		if item != nil && !item.IsHeading && item.Content != nil {
+			return true
+		}
+	}
+	return false
 }
 
 func (t *Tabs) firstSelectableIndex() int {
@@ -267,7 +277,6 @@ type tabsRenderer struct {
 	clipPos    fyne.Position
 	clipSize   fyne.Size
 	seamCoord  float32
-	itemCount  int
 	objects    []fyne.CanvasObject
 }
 
@@ -279,6 +288,13 @@ const (
 	tabHeadingBotGap float32 = 6
 	tabAccGap        float32 = 8
 )
+
+func (r *tabsRenderer) footerHeight() float32 {
+	if r.tabs.Location != TabLocationLeading || r.tabs.BarFooter == nil || !r.tabs.BarFooter.Visible() {
+		return 0
+	}
+	return r.tabs.BarFooter.MinSize().Height
+}
 
 func (r *tabsRenderer) MinSize() fyne.Size {
 	var maxCW, maxCH float32
@@ -303,12 +319,18 @@ func (r *tabsRenderer) MinSize() fyne.Size {
 	// scroll cleanly instead of forcing the window wider/taller than the viewport.
 	if r.tabs.Location == TabLocationLeading {
 		barW := r.tabs.bar.leadingWidth()
-		minBarH := min(r.tabs.bar.leadingHeight(), 140)
+		minBarH := min(r.tabs.bar.leadingHeight(), 140) + r.footerHeight()
+		if !r.tabs.hasContent() {
+			return fyne.NewSize(barW, minBarH)
+		}
 		return fyne.NewSize((barW-1)+paneMinW, max(minBarH, paneMinH))
 	}
 
 	topH := r.tabs.bar.topBarHeight()
 	minBarW := min(r.tabs.bar.topWidth(), 180)
+	if !r.tabs.hasContent() {
+		return fyne.NewSize(minBarW, topH)
+	}
 	return fyne.NewSize(max(minBarW, paneMinW), (topH-1)+paneMinH)
 }
 
@@ -317,21 +339,42 @@ func (r *tabsRenderer) Layout(size fyne.Size) {
 	var contentSize fyne.Size
 
 	if r.tabs.Location == TabLocationLeading {
+		stripOnly := !r.tabs.hasContent()
 		barW := r.tabs.bar.leadingWidth()
+		if stripOnly {
+			barW = max(size.Width, 0)
+		}
 		totalH := r.tabs.bar.leadingHeight()
 
 		r.stripBg.Move(fyne.NewPos(0, 0))
 		r.stripBg.Resize(fyne.NewSize(barW, size.Height))
 
-		// Pane starts 1px left of barW so the seam sits at x = barW - 1.
-		r.paneBg.Move(fyne.NewPos(barW-1, 0))
-		r.paneBg.Resize(fyne.NewSize(max(size.Width-(barW-1), 0), size.Height))
+		if stripOnly {
+			r.paneBg.Hide()
+			r.seamLine.Hide()
+		} else {
+			r.paneBg.Show()
+			r.seamLine.Show()
+			// Pane starts 1px left of barW so the seam sits at x = barW - 1.
+			r.paneBg.Move(fyne.NewPos(barW-1, 0))
+			r.paneBg.Resize(fyne.NewSize(max(size.Width-(barW-1), 0), size.Height))
 
-		r.seamCoord = barW - 1
-		r.seamLine.Move(fyne.NewPos(r.seamCoord, 0))
-		r.seamLine.Resize(fyne.NewSize(1, size.Height))
+			r.seamCoord = barW - 1
+			r.seamLine.Move(fyne.NewPos(r.seamCoord, 0))
+			r.seamLine.Resize(fyne.NewSize(1, size.Height))
+		}
 
-		overflow := totalH > size.Height+0.5 && size.Height > tabNavHeight*2+20
+		navW := max(barW-1, 0)
+		if stripOnly {
+			navW = barW
+		}
+		footerH := r.footerHeight()
+		if footerH > size.Height {
+			footerH = max(size.Height, 0)
+		}
+		stripH := max(size.Height-footerH, 0)
+
+		overflow := totalH > stripH+0.5 && stripH > tabNavHeight*2+20
 		if overflow {
 			r.tabs.prevBtn.setDirection("up")
 			r.tabs.nextBtn.setDirection("down")
@@ -339,13 +382,13 @@ func (r *tabsRenderer) Layout(size fyne.Size) {
 			r.tabs.nextBtn.Show()
 
 			r.tabs.prevBtn.Move(fyne.NewPos(0, 0))
-			r.tabs.prevBtn.Resize(fyne.NewSize(max(barW-1, 0), tabNavHeight))
+			r.tabs.prevBtn.Resize(fyne.NewSize(navW, tabNavHeight))
 
-			r.tabs.nextBtn.Move(fyne.NewPos(0, size.Height-tabNavHeight))
-			r.tabs.nextBtn.Resize(fyne.NewSize(max(barW-1, 0), tabNavHeight))
+			r.tabs.nextBtn.Move(fyne.NewPos(0, stripH-tabNavHeight))
+			r.tabs.nextBtn.Resize(fyne.NewSize(navW, tabNavHeight))
 
 			clipY := tabNavHeight - 1
-			clipH := max(size.Height-(tabNavHeight-1)*2, 0)
+			clipH := max(stripH-(tabNavHeight-1)*2, 0)
 			r.clipPos = fyne.NewPos(0, clipY)
 			r.clipSize = fyne.NewSize(barW, clipH)
 			r.tabs.barClip.Move(r.clipPos)
@@ -356,10 +399,15 @@ func (r *tabsRenderer) Layout(size fyne.Size) {
 			r.tabs.nextBtn.Hide()
 
 			r.clipPos = fyne.NewPos(0, 0)
-			r.clipSize = fyne.NewSize(barW, size.Height)
+			r.clipSize = fyne.NewSize(barW, stripH)
 			r.tabs.barClip.Move(r.clipPos)
 			r.tabs.barClip.Resize(r.clipSize)
-			r.tabs.bar.syncViewport(size.Height, totalH)
+			r.tabs.bar.syncViewport(stripH, totalH)
+		}
+
+		if r.tabs.BarFooter != nil && r.tabs.BarFooter.Visible() {
+			r.tabs.BarFooter.Move(fyne.NewPos(0, stripH))
+			r.tabs.BarFooter.Resize(fyne.NewSize(navW, footerH))
 		}
 
 		outerInset := float32(1)
@@ -372,18 +420,26 @@ func (r *tabsRenderer) Layout(size fyne.Size) {
 			max(size.Height-outerInset*2-tabContentPad*2, 0),
 		)
 	} else {
+		stripOnly := !r.tabs.hasContent()
 		topH := r.tabs.bar.topBarHeight()
 		totalW := r.tabs.bar.topWidth()
 
 		r.stripBg.Move(fyne.NewPos(0, 0))
 		r.stripBg.Resize(fyne.NewSize(size.Width, topH))
 
-		r.paneBg.Move(fyne.NewPos(0, topH-1))
-		r.paneBg.Resize(fyne.NewSize(size.Width, max(size.Height-(topH-1), 0)))
+		if stripOnly {
+			r.paneBg.Hide()
+			r.seamLine.Hide()
+		} else {
+			r.paneBg.Show()
+			r.seamLine.Show()
+			r.paneBg.Move(fyne.NewPos(0, topH-1))
+			r.paneBg.Resize(fyne.NewSize(size.Width, max(size.Height-(topH-1), 0)))
 
-		r.seamCoord = topH - 1
-		r.seamLine.Move(fyne.NewPos(0, r.seamCoord))
-		r.seamLine.Resize(fyne.NewSize(size.Width, 1))
+			r.seamCoord = topH - 1
+			r.seamLine.Move(fyne.NewPos(0, r.seamCoord))
+			r.seamLine.Resize(fyne.NewSize(size.Width, 1))
+		}
 
 		overflow := totalW > size.Width+0.5 && size.Width > tabNavWidth*2+20
 		if overflow {
@@ -448,6 +504,10 @@ func (r *tabsRenderer) Layout(size fyne.Size) {
 }
 
 func (r *tabsRenderer) syncSeamBridge() {
+	if !r.tabs.hasContent() {
+		r.seamBridge.Hide()
+		return
+	}
 	sel := r.tabs.SelectedIndex()
 	if sel < 0 {
 		r.seamBridge.Hide()
@@ -493,9 +553,7 @@ func (r *tabsRenderer) syncSeamBridge() {
 }
 
 func (r *tabsRenderer) Refresh() {
-	if r.itemCount != len(r.tabs.Items) || len(r.objects) == 0 {
-		r.rebuildObjects()
-	}
+	r.rebuildObjects()
 
 	th := r.tabs.Theme()
 	normalBg := resolveColor(th, theme.ColorNameBackground, PaletteOriginal.Background)
@@ -531,6 +589,9 @@ func (r *tabsRenderer) Refresh() {
 	r.tabs.barClip.Refresh()
 	r.tabs.prevBtn.Refresh()
 	r.tabs.nextBtn.Refresh()
+	if r.tabs.BarFooter != nil && r.tabs.Location == TabLocationLeading {
+		r.tabs.BarFooter.Refresh()
+	}
 	r.Layout(r.tabs.Size())
 
 	if active := r.tabs.Selected(); active != nil && active.Content != nil {
@@ -539,10 +600,13 @@ func (r *tabsRenderer) Refresh() {
 }
 
 func (r *tabsRenderer) rebuildObjects() {
-	r.itemCount = len(r.tabs.Items)
-	// Z-order: paneBg -> stripBg -> clipped tabBar -> full-height seamLine -> active seamBridge -> steppers -> unique content panes.
+	// Z-order: paneBg -> stripBg -> clipped tabBar -> barFooter -> full-height seamLine -> active seamBridge -> steppers -> unique content panes.
 	r.objects = r.objects[:0]
-	r.objects = append(r.objects, r.paneBg, r.stripBg, r.tabs.barClip, r.seamLine, r.seamBridge, r.tabs.prevBtn, r.tabs.nextBtn)
+	r.objects = append(r.objects, r.paneBg, r.stripBg, r.tabs.barClip)
+	if r.tabs.BarFooter != nil && r.tabs.Location == TabLocationLeading {
+		r.objects = append(r.objects, r.tabs.BarFooter)
+	}
+	r.objects = append(r.objects, r.seamLine, r.seamBridge, r.tabs.prevBtn, r.tabs.nextBtn)
 
 	seen := make(map[fyne.CanvasObject]bool, len(r.tabs.Items))
 	for _, item := range r.tabs.Items {
@@ -926,6 +990,13 @@ func (b *tabBar) rawTabSpan(idx int) (start, end float32) {
 	return spans[idx].start, spans[idx].start + spans[idx].size
 }
 
+func (b *tabBar) effectiveLeadingWidth() float32 {
+	if !b.tabs.hasContent() && b.Size().Width > 0 {
+		return b.Size().Width
+	}
+	return b.leadingWidth()
+}
+
 func (b *tabBar) tabRect(idx int) (fyne.Position, fyne.Size) {
 	if idx < 0 || idx >= len(b.tabs.Items) {
 		return fyne.NewPos(0, 0), fyne.NewSize(0, 0)
@@ -933,7 +1004,7 @@ func (b *tabBar) tabRect(idx int) (fyne.Position, fyne.Size) {
 	if b.tabs.Location == TabLocationLeading {
 		spans, _ := b.computeLeadingSpans()
 		pad := b.tabs.BarPadding
-		w := max(b.leadingWidth()-pad.Left-pad.Right, 0)
+		w := max(b.effectiveLeadingWidth()-pad.Left-pad.Right, 0)
 		return fyne.NewPos(pad.Left, spans[idx].start-b.scrollOffset), fyne.NewSize(w, spans[idx].size)
 	}
 
@@ -1021,7 +1092,7 @@ func (r *tabBarRenderer) Layout(_ fyne.Size) {
 	}
 
 	pad := r.bar.tabs.BarPadding
-	leadW := max(r.bar.leadingWidth()-pad.Left-pad.Right, 0)
+	leadW := max(r.bar.effectiveLeadingWidth()-pad.Left-pad.Right, 0)
 	topH := r.bar.topRowHeight()
 
 	for i, vis := range r.visuals {

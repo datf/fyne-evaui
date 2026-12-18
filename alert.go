@@ -32,8 +32,19 @@ type Alert struct {
 	Message   string       // Body message always rendered in normal text color & normal font
 	Tag       string       // Optional small uppercase eyebrow above Title
 	Variant   AlertVariant // Visual severity variant
-	SolidRail bool         // When true, AlertDanger uses a solid 16px rail instead of hazard stripes
+	Compact   bool         // Single-row compact layout with slightly larger left-aligned Title and inline Message
+	SolidRail bool         // When true, AlertDanger uses a solid rail instead of hazard stripes
+	OnTapped  func()       // Optional tap callback for interactive status alerts
 	OnDismiss func()       // Optional close callback; when non-nil, renders a top-right X button
+}
+
+var _ fyne.Tappable = (*Alert)(nil)
+
+// Tapped invokes OnTapped when configured.
+func (a *Alert) Tapped(_ *fyne.PointEvent) {
+	if a.OnTapped != nil {
+		a.OnTapped()
+	}
 }
 
 // NewAlert constructs an EVA-UI alert banner.
@@ -64,10 +75,23 @@ func (a *Alert) SetVariant(variant AlertVariant) {
 }
 
 func (a *Alert) railWidth() float32 {
+	if a.Compact {
+		if a.Variant == AlertDanger {
+			return 12
+		}
+		return 6
+	}
 	if a.Variant == AlertDanger {
 		return alertDangerRailW
 	}
 	return alertStandardRailW
+}
+
+func (a *Alert) borderWidth() float32 {
+	if a.Compact {
+		return 1
+	}
+	return alertOuterBorderW
 }
 
 func (a *Alert) CreateRenderer() fyne.WidgetRenderer {
@@ -143,6 +167,9 @@ const (
 )
 
 func (r *alertRenderer) titleSize() float32 {
+	if r.alert.Compact {
+		return r.alert.Theme().Size(theme.SizeNameText) + 2
+	}
 	return r.alert.Theme().Size(theme.SizeNameSubHeadingText) + 5
 }
 
@@ -150,13 +177,28 @@ func (r *alertRenderer) msgSize() float32 {
 	return r.alert.Theme().Size(theme.SizeNameText)
 }
 
+func (r *alertRenderer) padX() (left, right float32) {
+	if r.alert.Compact {
+		return 12, 12
+	}
+	return alertPadLeft, alertPadRight
+}
+
+func (r *alertRenderer) padY() float32 {
+	if r.alert.Compact {
+		return 8
+	}
+	return alertPadY
+}
+
 func (r *alertRenderer) tagSize() float32 {
 	return max(r.alert.Theme().Size(theme.SizeNameCaptionText)-2, 10)
 }
 
 func (r *alertRenderer) textWidthFor(totalW float32) float32 {
-	rightReserve := alertPadRight + alertOuterBorderW
-	return max(totalW-r.alert.railWidth()-alertPadLeft-rightReserve, 80)
+	padL, padR := r.padX()
+	rightReserve := padR + r.alert.borderWidth()
+	return max(totalW-r.alert.railWidth()-padL-rightReserve, 80)
 }
 
 func (r *alertRenderer) titleWidthFor(totalW float32) float32 {
@@ -165,6 +207,22 @@ func (r *alertRenderer) titleWidthFor(totalW float32) float32 {
 		w = max(w-dlgCloseSize-10, 60)
 	}
 	return w
+}
+
+func (r *alertRenderer) compactMsgGeometry(totalW float32) (inline bool, titleW, msgX, msgW float32) {
+	padL, _ := r.padX()
+	textX := r.alert.railWidth() + padL
+	availW := r.titleWidthFor(totalW)
+	if r.alert.Title == "" {
+		return true, 0, textX, availW
+	}
+	tw := fyne.MeasureText(r.alert.Title, r.titleSize(), fyne.TextStyle{Bold: true}).Width
+	const inlineGap float32 = 10
+	rem := availW - tw - inlineGap
+	if rem >= 80 {
+		return true, tw, textX + tw + inlineGap, rem
+	}
+	return false, availW, textX, r.textWidthFor(totalW)
 }
 
 func (r *alertRenderer) MinSize() fyne.Size {
@@ -177,11 +235,48 @@ func (r *alertRenderer) MinSize() fyne.Size {
 	msgStyle := fyne.TextStyle{}
 	tSize := r.titleSize()
 	mSize := r.msgSize()
+	bw := r.alert.borderWidth()
+	py := r.padY()
+
+	if r.alert.Compact {
+		inline, titleW, _, msgW := r.compactMsgGeometry(refW)
+		titleLines := wrapTextLines(r.alert.Title, titleW, tSize, titleStyle)
+		msgLines := wrapTextLines(r.alert.Message, msgW, mSize, msgStyle)
+
+		titleLineH := fyne.MeasureText("Mg", tSize, titleStyle).Height
+		msgLineH := fyne.MeasureText("Mg", mSize, msgStyle).Height
+
+		titleH := float32(0)
+		if len(titleLines) > 0 {
+			titleH = float32(len(titleLines))*titleLineH + float32(len(titleLines)-1)*alertLineGap
+		}
+		msgH := float32(0)
+		if len(msgLines) > 0 {
+			msgH = float32(len(msgLines))*msgLineH + float32(len(msgLines)-1)*alertLineGap
+		}
+
+		var contentH float32
+		if inline {
+			contentH = max(titleH, msgH)
+		} else {
+			contentH = titleH
+			if msgH > 0 {
+				if contentH > 0 {
+					contentH += 4
+				}
+				contentH += msgH
+			}
+		}
+		if r.alert.OnDismiss != nil {
+			contentH = max(contentH, dlgCloseSize)
+		}
+		return fyne.NewSize(180, max(bw*2+py*2+contentH, 34))
+	}
 
 	titleLines := wrapTextLines(r.alert.Title, r.titleWidthFor(refW), tSize, titleStyle)
 	msgLines := wrapTextLines(r.alert.Message, r.textWidthFor(refW), mSize, msgStyle)
 
-	h := alertOuterBorderW*2 + alertPadY*2
+	h := bw*2 + py*2
 
 	topBlockH := float32(0)
 	if r.alert.Tag != "" {
@@ -233,19 +328,65 @@ func (r *alertRenderer) Layout(size fyne.Size) {
 		r.railRect.Resize(fyne.NewSize(railW, size.Height))
 	}
 
-	textX := railW + alertPadLeft
-	textW := r.textWidthFor(size.Width)
-	titleW := r.titleWidthFor(size.Width)
-	y := alertOuterBorderW + alertPadY
+	padL, padR := r.padX()
+	bw := r.alert.borderWidth()
+	py := r.padY()
+	textX := railW + padL
+	y := bw + py
 
 	if r.alert.OnDismiss != nil {
 		r.closeBtn.Show()
-		r.closeBtn.Move(fyne.NewPos(size.Width-alertOuterBorderW-alertPadRight-dlgCloseSize, y))
+		r.closeBtn.Move(fyne.NewPos(size.Width-bw-padR-dlgCloseSize, y))
 		r.closeBtn.Resize(fyne.NewSize(dlgCloseSize, dlgCloseSize))
 	} else {
 		r.closeBtn.Hide()
 	}
 
+	if r.alert.Compact {
+		r.tagTxt.Hide()
+		inline, titleW, msgX, msgW := r.compactMsgGeometry(size.Width)
+		r.syncTextLines(titleW, msgW)
+
+		titleStyle := fyne.TextStyle{Bold: true}
+		msgStyle := fyne.TextStyle{}
+		titleLineH := fyne.MeasureText("Mg", r.titleSize(), titleStyle).Height
+		msgLineH := fyne.MeasureText("Mg", r.msgSize(), msgStyle).Height
+
+		curY := y
+		for i, tt := range r.titleTexts {
+			tt.Move(fyne.NewPos(textX, curY))
+			tt.Resize(fyne.NewSize(titleW, titleLineH))
+			curY += titleLineH
+			if i < len(r.titleTexts)-1 {
+				curY += alertLineGap
+			}
+		}
+
+		if len(r.msgTexts) > 0 {
+			var my float32
+			if inline {
+				// Vertically align first line of message with the slightly larger bold title.
+				my = y + max((titleLineH-msgLineH)/2, 0)
+			} else {
+				my = curY
+				if len(r.titleTexts) > 0 {
+					my += 4
+				}
+			}
+			for i, mt := range r.msgTexts {
+				mt.Move(fyne.NewPos(msgX, my))
+				mt.Resize(fyne.NewSize(msgW, msgLineH))
+				my += msgLineH
+				if i < len(r.msgTexts)-1 {
+					my += alertLineGap
+				}
+			}
+		}
+		return
+	}
+
+	textW := r.textWidthFor(size.Width)
+	titleW := r.titleWidthFor(size.Width)
 	r.syncTextLines(titleW, textW)
 
 	topStart := y
@@ -330,7 +471,7 @@ func (r *alertRenderer) Refresh() {
 	r.bg.FillColor = fillBg
 	r.railRect.FillColor = accent
 	r.outerBorder.StrokeColor = accent
-	r.outerBorder.StrokeWidth = alertOuterBorderW
+	r.outerBorder.StrokeWidth = r.alert.borderWidth()
 
 	r.tagTxt.Text = r.alert.Tag
 	r.tagTxt.TextSize = r.tagSize()
@@ -340,7 +481,12 @@ func (r *alertRenderer) Refresh() {
 	if refW <= 0 {
 		refW = alertFallbackW
 	}
-	r.syncTextLines(r.titleWidthFor(refW), r.textWidthFor(refW))
+	if r.alert.Compact {
+		_, titleW, _, msgW := r.compactMsgGeometry(refW)
+		r.syncTextLines(titleW, msgW)
+	} else {
+		r.syncTextLines(r.titleWidthFor(refW), r.textWidthFor(refW))
+	}
 
 	r.bg.Refresh()
 	r.railRect.Refresh()
