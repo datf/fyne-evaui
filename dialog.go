@@ -23,6 +23,8 @@ type Dialog struct {
 	Role        Role
 	Dismissible bool    // Allows backdrop click, top-right X button, and Esc to close
 	MinWidth    float32 // Minimum modal width (defaults to 420)
+	MinHeight   float32 // Optional minimum modal height (clamped to viewport)
+	FullScreen  bool    // When true, fills the entire viewport with 0px margin
 	OnDismiss   func()  // Fired whenever the dialog is closed via backdrop, X, Esc, or Hide()
 
 	canvas         fyne.Canvas
@@ -265,11 +267,22 @@ func (r *dialogOverlayRenderer) Layout(size fyne.Size) {
 		return
 	}
 
+	if r.overlay.dlg.FullScreen {
+		w := max(size.Width, 1)
+		h := max(size.Height, 1)
+		fullH := frame.measureHeight(w)
+		frame.setScrollable(fullH > h && r.overlay.dlg.Content != nil)
+		frame.Move(fyne.NewPos(0, 0))
+		frame.Resize(fyne.NewSize(w, h))
+		return
+	}
+
 	maxW := max(size.Width-dialogViewportMargin*2, 240)
 	maxH := max(size.Height-dialogViewportMargin*2, 160)
 
 	w := min(max(frame.preferredWidth(), r.overlay.dlg.MinWidth), maxW)
 	fullH := frame.measureHeight(w)
+	minH := min(r.overlay.dlg.MinHeight, maxH)
 
 	var h float32
 	if fullH > maxH && r.overlay.dlg.Content != nil {
@@ -277,7 +290,7 @@ func (r *dialogOverlayRenderer) Layout(size fyne.Size) {
 		h = maxH
 	} else {
 		frame.setScrollable(false)
-		h = min(fullH, maxH)
+		h = max(min(fullH, maxH), minH)
 	}
 
 	x := max((size.Width-w)/2, dialogViewportMargin)

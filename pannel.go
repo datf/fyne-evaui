@@ -14,9 +14,11 @@ import (
 type Panel struct {
 	widget.BaseWidget
 
-	Title   string
-	Role    Role
-	Content fyne.CanvasObject
+	Title     string
+	Role      Role
+	Content   fyne.CanvasObject
+	Tight     bool
+	NoPadding bool
 }
 
 // NewPanel wraps content inside an EVA-UI bordered panel styled for the given Role.
@@ -36,6 +38,15 @@ func (p *Panel) SetRole(role Role) {
 		return
 	}
 	p.Role = role
+	p.Refresh()
+}
+
+// SetTitle updates the panel's title text and refreshes it.
+func (p *Panel) SetTitle(title string) {
+	if p.Title == title {
+		return
+	}
+	p.Title = title
 	p.Refresh()
 }
 
@@ -78,7 +89,18 @@ type panelRenderer struct {
 
 const (
 	panelPadding      float32 = 12
+	panelTightPadding float32 = 4
 )
+
+func (r *panelRenderer) bodyPadding() float32 {
+	if r.panel.NoPadding {
+		return 0
+	}
+	if r.panel.Tight {
+		return panelTightPadding
+	}
+	return panelPadding
+}
 
 func (r *panelRenderer) MinSize() fyne.Size {
 	var cw, ch float32
@@ -87,8 +109,9 @@ func (r *panelRenderer) MinSize() fyne.Size {
 		cw, ch = cm.Width, cm.Height
 	}
 
-	w := cw + 2 + 2*panelPadding
-	h := ch + 2 + 2*panelPadding
+	pad := r.bodyPadding()
+	w := cw + 2 + 2*pad
+	h := ch + 2 + 2*pad
 
 	if r.panel.Title != "" {
 		tm := fyne.MeasureText(r.panel.Title, r.title.TextSize, r.title.TextStyle)
@@ -134,10 +157,11 @@ func (r *panelRenderer) Layout(size fyne.Size) {
 	}
 
 	if r.panel.Content != nil {
-		r.panel.Content.Move(fyne.NewPos(1+panelPadding, bodyTop+panelPadding))
+		pad := r.bodyPadding()
+		r.panel.Content.Move(fyne.NewPos(1+pad, bodyTop+pad))
 		r.panel.Content.Resize(fyne.NewSize(
-			max(size.Width-2-2*panelPadding, 0),
-			max(size.Height-bodyTop-1-2*panelPadding, 0),
+			max(size.Width-2-2*pad, 0),
+			max(size.Height-bodyTop-1-2*pad, 0),
 		))
 	}
 }

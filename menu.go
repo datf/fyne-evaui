@@ -17,14 +17,20 @@ const (
 	menuViewportPd float32 = 8
 )
 
-// ShowContextMenu displays a standard *fyne.Menu styled in EVA-UI at pos on cnv.
+// ShowContextMenu displays a standard *fyne.Menu styled in EVA-UI (RolePrimary) at pos on cnv.
 // Drop-in replacement for widget.ShowPopUpMenuAtPosition.
 func ShowContextMenu(menu *fyne.Menu, cnv fyne.Canvas, pos fyne.Position) *ContextMenu {
+	return ShowContextMenuWithRole(menu, cnv, pos, RolePrimary)
+}
+
+// ShowContextMenuWithRole displays a standard *fyne.Menu styled with the given EVA-UI Role at pos on cnv.
+func ShowContextMenuWithRole(menu *fyne.Menu, cnv fyne.Canvas, pos fyne.Position, role Role) *ContextMenu {
 	if menu == nil || cnv == nil || len(menu.Items) == 0 {
 		return nil
 	}
 	cm := &ContextMenu{
 		canvas: cnv,
+		role:   role,
 	}
 	cm.ExtendBaseWidget(cm)
 	cm.showRoot(menu, pos)
@@ -73,6 +79,7 @@ type ContextMenu struct {
 	OnDismiss func()
 
 	canvas      fyne.Canvas
+	role        Role
 	levels      []*menuLevel
 	activeLevel int
 	shown       bool
@@ -210,6 +217,7 @@ func (cm *ContextMenu) buildLevel(levelIdx int, menu *fyne.Menu, source *fyne.Me
 		var row *menuRow
 		row = newMenuRow(
 			it,
+			cm.role,
 			hasCheck,
 			hasSub,
 			func() {
@@ -232,7 +240,7 @@ func (cm *ContextMenu) buildLevel(levelIdx int, menu *fyne.Menu, source *fyne.Me
 		children = append(children, row)
 	}
 
-	panel = newMenuPanel(menu.Label, children, rows)
+	panel = newMenuPanel(menu.Label, cm.role, children, rows)
 	return &menuLevel{
 		menu:   menu,
 		panel:  panel,
@@ -377,6 +385,7 @@ type menuPanel struct {
 	widget.BaseWidget
 
 	title  string
+	role   Role
 	list   *fyne.Container
 	scroll *container.Scroll
 	body   fyne.CanvasObject
@@ -390,10 +399,11 @@ var (
 	_ fyne.SecondaryTappable = (*menuPanel)(nil)
 )
 
-func newMenuPanel(title string, children []fyne.CanvasObject, rows []*menuRow) *menuPanel {
+func newMenuPanel(title string, role Role, children []fyne.CanvasObject, rows []*menuRow) *menuPanel {
 	list := container.New(&tightVBoxLayout{}, children...)
 	p := &menuPanel{
 		title:     title,
+		role:      role,
 		list:      list,
 		body:      list,
 		rows:      rows,
@@ -588,12 +598,13 @@ func (r *menuPanelRenderer) Layout(size fyne.Size) {
 
 func (r *menuPanelRenderer) Refresh() {
 	th := r.panel.Theme()
-	border := resolveColor(th, ColorNameAmber, PaletteOriginal.Amber)
+	panelBg := resolveColor(th, ColorNamePanel, PaletteOriginal.Panel)
+	border := roleColor(th, r.panel.role)
 
-	r.bg.FillColor = resolveColor(th, ColorNamePanel, PaletteOriginal.Panel)
+	r.bg.FillColor = panelBg
 	r.bg.StrokeColor = border
-	r.grad.StartColor = resolveColor(th, ColorNameTitleStart, PaletteOriginal.TitleStart)
-	r.grad.EndColor = resolveColor(th, ColorNameTitleEnd, PaletteOriginal.TitleEnd)
+	r.grad.StartColor = blendColor(panelBg, border, 0.14)
+	r.grad.EndColor = panelBg
 	r.rule.FillColor = withAlpha(border, 0x88)
 
 	r.titleTxt.Text = r.panel.title
@@ -619,6 +630,7 @@ type menuRow struct {
 	widget.BaseWidget
 
 	item     *fyne.MenuItem
+	role     Role
 	hasCheck bool
 	hasSub   bool
 	active   bool
@@ -632,9 +644,10 @@ var (
 	_ desktop.Hoverable = (*menuRow)(nil)
 )
 
-func newMenuRow(item *fyne.MenuItem, hasCheck, hasSub bool, onHover, onTapped func()) *menuRow {
+func newMenuRow(item *fyne.MenuItem, role Role, hasCheck, hasSub bool, onHover, onTapped func()) *menuRow {
 	r := &menuRow{
 		item:     item,
+		role:     role,
 		hasCheck: hasCheck,
 		hasSub:   hasSub,
 		onHover:  onHover,
@@ -761,7 +774,7 @@ func (r *menuRowRenderer) Refresh() {
 
 	bgDark := resolveColor(th, theme.ColorNameBackground, PaletteOriginal.Background)
 	panelBg := resolveColor(th, ColorNamePanel, PaletteOriginal.Panel)
-	amber := resolveColor(th, ColorNameAmber, PaletteOriginal.Amber)
+	accent := roleColor(th, r.row.role)
 	fg := resolveColor(th, theme.ColorNameForeground, PaletteOriginal.Foreground)
 	disabled := resolveColor(th, ColorNameDisabled, PaletteOriginal.Disabled)
 
@@ -773,17 +786,17 @@ func (r *menuRowRenderer) Refresh() {
 		accentColor = disabled
 	case r.row.active:
 		// Invert background and foreground on hover / keyboard highlight.
-		r.bg.FillColor = amber
+		r.bg.FillColor = accent
 		r.txt.Color = bgDark
 		accentColor = bgDark
 	default:
 		r.bg.FillColor = panelBg
 		if r.row.item.Checked {
-			r.txt.Color = amber
+			r.txt.Color = accent
 		} else {
 			r.txt.Color = fg
 		}
-		accentColor = amber
+		accentColor = accent
 	}
 
 	if r.row.item.Checked {

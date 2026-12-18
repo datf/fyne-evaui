@@ -32,6 +32,7 @@ type RadioGroup struct {
 
 	Options    []RadioOption
 	Selected   string
+	Role       Role
 	Horizontal bool
 	OnChanged  func(string)
 
@@ -139,6 +140,7 @@ func (rg *RadioGroup) FocusGained() {
 	}
 	rg.focused = true
 	rg.Refresh()
+	scrollFocusedIntoView(rg)
 }
 
 func (rg *RadioGroup) FocusLost() {
@@ -459,7 +461,7 @@ func (r *radioGroupRenderer) Refresh() {
 
 	inputBg := resolveColor(th, theme.ColorNameInputBackground, PaletteOriginal.InputBg)
 	border := resolveColor(th, ColorNameBorder, PaletteOriginal.Border)
-	amber := resolveColor(th, ColorNameAmber, PaletteOriginal.Amber)
+	accent := roleColor(th, r.rg.Role)
 	fg := resolveColor(th, theme.ColorNameForeground, PaletteOriginal.Foreground)
 	muted := resolveColor(th, ColorNameMuted, PaletteOriginal.Muted)
 	disabledCol := resolveColor(th, ColorNameDisabled, PaletteOriginal.Disabled)
@@ -497,27 +499,27 @@ func (r *radioGroupRenderer) Refresh() {
 		} else {
 			switch {
 			case pressed:
-				rowFill = withAlpha(amber, 0x22)
+				rowFill = withAlpha(accent, 0x22)
 			case hovered:
-				rowFill = withAlpha(amber, 0x10)
+				rowFill = withAlpha(accent, 0x10)
 			case focusedRow:
-				rowFill = withAlpha(amber, 0x12)
+				rowFill = withAlpha(accent, 0x12)
 			}
 
 			if focusedRow {
-				rowStroke = withAlpha(amber, 0x66)
+				rowStroke = withAlpha(accent, 0x66)
 				ringStrokeW = 2
 			}
 
 			if selected {
-				ringFill = withAlpha(amber, 0x1e)
-				ringStroke = amber
-				dotFill = amber
+				ringFill = withAlpha(accent, 0x1e)
+				ringStroke = accent
+				dotFill = accent
 				labelColor = fg
 			} else {
 				ringFill = inputBg
 				if hovered || focusedRow {
-					ringStroke = amber
+					ringStroke = accent
 				} else {
 					ringStroke = border
 				}

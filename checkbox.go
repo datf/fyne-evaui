@@ -17,6 +17,7 @@ type Checkbox struct {
 
 	Label     string
 	SubLabel  string // Optional muted secondary tag aligned to the trailing edge
+	Role      Role
 	Checked   bool
 	OnChanged func(bool)
 
@@ -76,6 +77,7 @@ func (c *Checkbox) FocusGained() {
 	}
 	c.focused = true
 	c.Refresh()
+	scrollFocusedIntoView(c)
 }
 
 func (c *Checkbox) FocusLost() {
@@ -252,7 +254,7 @@ func (r *checkboxRenderer) Refresh() {
 
 	inputBg := resolveColor(th, theme.ColorNameInputBackground, PaletteOriginal.InputBg)
 	border := resolveColor(th, ColorNameBorder, PaletteOriginal.Border)
-	amber := resolveColor(th, ColorNameAmber, PaletteOriginal.Amber)
+	accent := roleColor(th, r.cb.Role)
 	fg := resolveColor(th, theme.ColorNameForeground, PaletteOriginal.Foreground)
 	muted := resolveColor(th, ColorNameMuted, PaletteOriginal.Muted)
 	disabled := resolveColor(th, ColorNameDisabled, PaletteOriginal.Disabled)
@@ -275,27 +277,27 @@ func (r *checkboxRenderer) Refresh() {
 		r.subTxt.Color = disabled
 	default:
 		if r.cb.pressed {
-			r.rowBg.FillColor = withAlpha(amber, 0x22)
+			r.rowBg.FillColor = withAlpha(accent, 0x22)
 		} else if r.cb.hovered {
-			r.rowBg.FillColor = withAlpha(amber, 0x10)
+			r.rowBg.FillColor = withAlpha(accent, 0x10)
 		} else if r.cb.focused {
-			r.rowBg.FillColor = withAlpha(amber, 0x12)
+			r.rowBg.FillColor = withAlpha(accent, 0x12)
 		}
 
 		if r.cb.focused {
-			r.rowBg.StrokeColor = withAlpha(amber, 0x66)
+			r.rowBg.StrokeColor = withAlpha(accent, 0x66)
 			r.box.StrokeWidth = 2
 		}
 
 		if r.cb.Checked {
-			r.box.FillColor = withAlpha(amber, 0x1e)
-			r.box.StrokeColor = amber
-			r.inner.FillColor = amber
+			r.box.FillColor = withAlpha(accent, 0x1e)
+			r.box.StrokeColor = accent
+			r.inner.FillColor = accent
 			r.labelTxt.Color = fg
 		} else {
 			r.box.FillColor = inputBg
 			if r.cb.hovered || r.cb.focused {
-				r.box.StrokeColor = amber
+				r.box.StrokeColor = accent
 			} else {
 				r.box.StrokeColor = border
 			}

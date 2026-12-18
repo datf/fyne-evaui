@@ -16,10 +16,12 @@ import (
 type Button struct {
 	widget.DisableableWidget
 
-	Label    string
-	Role     Role
-	Solid    bool
-	OnTapped func()
+	Label      string
+	Role       Role
+	Solid      bool
+	Compact    bool
+	Borderless bool
+	OnTapped   func()
 
 	hovered bool
 	pressed bool
@@ -60,6 +62,41 @@ func NewSolidButton(label string, role Role, onTapped func()) *Button {
 	return b
 }
 
+// SetText updates the button label and refreshes only if changed.
+func (b *Button) SetText(label string) {
+	if b.Label == label {
+		return
+	}
+	b.Label = label
+	b.Refresh()
+}
+
+// SetRole updates the button's semantic role and refreshes only if changed.
+func (b *Button) SetRole(role Role) {
+	if b.Role == role {
+		return
+	}
+	b.Role = role
+	b.Refresh()
+}
+
+// SetSolid toggles between solid and tinted button weight and refreshes only if changed.
+func (b *Button) SetSolid(solid bool) {
+	if b.Solid == solid {
+		return
+	}
+	b.Solid = solid
+	b.Refresh()
+}
+
+func (b *Button) setBorderless(v bool) {
+	if b.Borderless == v {
+		return
+	}
+	b.Borderless = v
+	b.Refresh()
+}
+
 func (b *Button) Tapped(_ *fyne.PointEvent) {
 	if b.Disabled() {
 		return
@@ -75,6 +112,7 @@ func (b *Button) FocusGained() {
 	}
 	b.focused = true
 	b.Refresh()
+	scrollFocusedIntoView(b)
 }
 
 func (b *Button) FocusLost() {
@@ -164,6 +202,9 @@ type buttonRenderer struct {
 func (r *buttonRenderer) MinSize() fyne.Size {
 	r.txt.TextSize = r.btn.Theme().Size(theme.SizeNameText)
 	ts := fyne.MeasureText(r.btn.Label, r.txt.TextSize, r.txt.TextStyle)
+	if r.btn.Compact {
+		return fyne.NewSize(max(ts.Width+14, 28), max(ts.Height+8, 28))
+	}
 	return fyne.NewSize(max(ts.Width+24, 72), max(ts.Height+14, 32))
 }
 
@@ -184,9 +225,13 @@ func (r *buttonRenderer) Refresh() {
 	fill, border, fg := r.resolveColors(th)
 	r.bg.FillColor = fill
 	r.bg.StrokeColor = border
-	if r.btn.focused && !r.btn.Disabled() {
+	switch {
+	case r.btn.Borderless && !(r.btn.focused && !r.btn.Disabled()):
+		r.bg.StrokeWidth = 0
+		r.bg.StrokeColor = color.Transparent
+	case r.btn.focused && !r.btn.Disabled():
 		r.bg.StrokeWidth = 2
-	} else {
+	default:
 		r.bg.StrokeWidth = 1
 	}
 	r.txt.Color = fg

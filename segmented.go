@@ -134,6 +134,7 @@ func (sc *SegmentedControl) FocusGained() {
 	}
 	sc.focused = true
 	sc.Refresh()
+	scrollFocusedIntoView(sc)
 }
 
 func (sc *SegmentedControl) FocusLost() {

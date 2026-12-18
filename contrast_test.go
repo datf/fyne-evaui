@@ -6,6 +6,7 @@ import (
 	"math"
 	"testing"
 
+	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/driver/desktop"
 	"fyne.io/fyne/v2/test"
 	"fyne.io/fyne/v2/widget"
@@ -216,27 +217,47 @@ func TestAccessibilityTabsContrast(t *testing.T) {
 			a.Settings().SetTheme(NewTheme(pal.p))
 
 			for _, rc := range allRoles {
+				hlItem := NewTabItem("HIGHLIGHT", widget.NewLabel("C"))
+				hlItem.Highlight = true
+				hlItem.TrailingText = "3"
+
 				tabs := NewTabs(
+					NewTabHeading("SECTION", rc.role),
 					NewTabItem("ACTIVE", widget.NewLabel("A")),
 					NewTabItem("INACTIVE", widget.NewLabel("B")),
+					hlItem,
 				)
 				tabs.SetRole(rc.role)
 				r := tabs.bar.CreateRenderer().(*tabBarRenderer)
 				r.Refresh()
 
-				// Active tab (index 0)
-				assertContrast(t, fmt.Sprintf("%s/Tabs/%s/active", pal.name, rc.name),
-					r.visuals[0].txt.Color, r.visuals[0].bg.FillColor, pal.p.Background, wcagAANormalText)
+				// Section heading (index 0)
+				assertContrast(t, fmt.Sprintf("%s/Tabs/%s/heading", pal.name, rc.name),
+					r.visuals[0].txt.Color, pal.p.Background, pal.p.Background, wcagAANormalText)
 
-				// Unselected tab resting (index 1)
-				assertContrast(t, fmt.Sprintf("%s/Tabs/%s/unselected", pal.name, rc.name),
+				// Active tab (index 1)
+				assertContrast(t, fmt.Sprintf("%s/Tabs/%s/active", pal.name, rc.name),
 					r.visuals[1].txt.Color, r.visuals[1].bg.FillColor, pal.p.Background, wcagAANormalText)
 
-				// Unselected tab hovered (index 1)
-				tabs.bar.hoveredIdx = 1
+				// Unselected tab resting (index 2)
+				assertContrast(t, fmt.Sprintf("%s/Tabs/%s/unselected", pal.name, rc.name),
+					r.visuals[2].txt.Color, r.visuals[2].bg.FillColor, pal.p.Background, wcagAANormalText)
+
+				// Highlighted inactive tab resting (index 3)
+				assertContrast(t, fmt.Sprintf("%s/Tabs/%s/highlight", pal.name, rc.name),
+					r.visuals[3].txt.Color, r.visuals[3].bg.FillColor, pal.p.Background, wcagAANormalText)
+
+				// Unselected tab hovered (index 2)
+				tabs.bar.hoveredIdx = 2
 				r.Refresh()
 				assertContrast(t, fmt.Sprintf("%s/Tabs/%s/hover", pal.name, rc.name),
-					r.visuals[1].txt.Color, r.visuals[1].bg.FillColor, pal.p.Background, wcagAANormalText)
+					r.visuals[2].txt.Color, r.visuals[2].bg.FillColor, pal.p.Background, wcagAANormalText)
+
+				// Highlighted tab hovered (index 3)
+				tabs.bar.hoveredIdx = 3
+				r.Refresh()
+				assertContrast(t, fmt.Sprintf("%s/Tabs/%s/highlight-hover", pal.name, rc.name),
+					r.visuals[3].txt.Color, r.visuals[3].bg.FillColor, pal.p.Background, wcagAANormalText)
 			}
 		})
 	}
@@ -344,6 +365,96 @@ func TestAccessibilityAlertAndBadgeContrast(t *testing.T) {
 				r.Refresh()
 				assertContrast(t, fmt.Sprintf("%s/Badge/%s/hover", pal.name, bv.name),
 					r.txt.Color, r.fillColor, pal.p.Panel, wcagAANormalText)
+			}
+		})
+	}
+}
+
+func TestAccessibilityRoleThemedControlsContrast(t *testing.T) {
+	for _, pal := range allPalettes {
+		t.Run(pal.name, func(t *testing.T) {
+			a := test.NewTempApp(t)
+			a.Settings().SetTheme(NewTheme(pal.p))
+
+			for _, rc := range allRoles {
+				// 1. Role-themed ContextMenu (header + normal/checked/active rows)
+				itemNormal := fyne.NewMenuItem("NORMAL", nil)
+				itemChecked := fyne.NewMenuItem("CHECKED", nil)
+				itemChecked.Checked = true
+				rowNormal := newMenuRow(itemNormal, rc.role, true, false, nil, nil)
+				rowChecked := newMenuRow(itemChecked, rc.role, true, false, nil, nil)
+				panel := newMenuPanel("HEADER", rc.role, []fyne.CanvasObject{rowNormal, rowChecked}, []*menuRow{rowNormal, rowChecked})
+				pr := panel.CreateRenderer().(*menuPanelRenderer)
+				pr.Refresh()
+				assertContrast(t, fmt.Sprintf("%s/Menu/%s/headerStart", pal.name, rc.name),
+					pr.titleTxt.Color, pr.grad.StartColor, pal.p.Panel, wcagAANormalText)
+				assertContrast(t, fmt.Sprintf("%s/Menu/%s/headerEnd", pal.name, rc.name),
+					pr.titleTxt.Color, pr.grad.EndColor, pal.p.Panel, wcagAANormalText)
+
+				rrNorm := rowNormal.CreateRenderer().(*menuRowRenderer)
+				rrNorm.Refresh()
+				assertContrast(t, fmt.Sprintf("%s/Menu/%s/rowNormal", pal.name, rc.name),
+					rrNorm.txt.Color, rrNorm.bg.FillColor, pal.p.Panel, wcagAANormalText)
+				rowNormal.setActive(true)
+				rrNorm.Refresh()
+				assertContrast(t, fmt.Sprintf("%s/Menu/%s/rowActive", pal.name, rc.name),
+					rrNorm.txt.Color, rrNorm.bg.FillColor, pal.p.Panel, wcagAANormalText)
+
+				rrChk := rowChecked.CreateRenderer().(*menuRowRenderer)
+				rrChk.Refresh()
+				assertContrast(t, fmt.Sprintf("%s/Menu/%s/rowChecked", pal.name, rc.name),
+					rrChk.txt.Color, rrChk.bg.FillColor, pal.p.Panel, wcagAANormalText)
+
+				// 2. Role-themed Select (trigger + option rows)
+				sel := NewSelect([]string{"OPT A", "OPT B"}, nil)
+				sel.Role = rc.role
+				sel.Selected = "OPT A"
+				sr := sel.CreateRenderer().(*selectRenderer)
+				sr.Refresh()
+				assertContrast(t, fmt.Sprintf("%s/Select/%s/rest", pal.name, rc.name),
+					sr.txt.Color, sr.bg.FillColor, pal.p.Panel, wcagAANormalText)
+				sel.hovered = true
+				sr.Refresh()
+				assertContrast(t, fmt.Sprintf("%s/Select/%s/hover", pal.name, rc.name),
+					sr.txt.Color, sr.bg.FillColor, pal.p.Panel, wcagAANormalText)
+
+				opt := newSelectOption("OPT A", rc.role, true, false, nil, nil)
+				or := opt.CreateRenderer().(*selectOptionRenderer)
+				or.Refresh()
+				assertContrast(t, fmt.Sprintf("%s/SelectOpt/%s/selected", pal.name, rc.name),
+					or.txt.Color, or.bg.FillColor, pal.p.Panel, wcagAANormalText)
+				opt.setActive(true)
+				or.Refresh()
+				assertContrast(t, fmt.Sprintf("%s/SelectOpt/%s/active", pal.name, rc.name),
+					or.txt.Color, or.bg.FillColor, pal.p.Panel, wcagAANormalText)
+
+				// 3. Role-themed Checkbox
+				cb := NewCheckbox("ENABLE", nil)
+				cb.Role = rc.role
+				cb.Checked = true
+				cbr := cb.CreateRenderer().(*checkboxRenderer)
+				cbr.Refresh()
+				assertContrast(t, fmt.Sprintf("%s/Checkbox/%s/checked", pal.name, rc.name),
+					cbr.labelTxt.Color, cbr.rowBg.FillColor, pal.p.Panel, wcagAANormalText)
+
+				// 4. Role-themed RadioGroup
+				rg := NewRadioGroup([]string{"ONE", "TWO"}, nil)
+				rg.Role = rc.role
+				rg.Selected = "ONE"
+				rgr := rg.CreateRenderer().(*radioGroupRenderer)
+				rgr.Refresh()
+				assertContrast(t, fmt.Sprintf("%s/Radio/%s/selected", pal.name, rc.name),
+					rgr.rows[0].labelTxt.Color, rgr.rows[0].rowBg.FillColor, pal.p.Panel, wcagAANormalText)
+
+				// 5. Per-tab Role override on TabItem
+				tabs := NewTabs(
+					NewTabItemWithRole("TAB ROLE", rc.role, widget.NewLabel("Body")),
+					NewTabItem("OTHER", widget.NewLabel("Other")),
+				)
+				tr := tabs.bar.CreateRenderer().(*tabBarRenderer)
+				tr.Refresh()
+				assertContrast(t, fmt.Sprintf("%s/TabItemRole/%s/active", pal.name, rc.name),
+					tr.visuals[0].txt.Color, tr.visuals[0].bg.FillColor, pal.p.Background, wcagAANormalText)
 			}
 		})
 	}

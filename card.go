@@ -107,6 +107,7 @@ func (c *Card) FocusGained() {
 	}
 	c.focused = true
 	c.Refresh()
+	scrollFocusedIntoView(c)
 }
 
 func (c *Card) FocusLost() {

@@ -4,10 +4,13 @@ import (
 	"fmt"
 	"image"
 	"image/color"
+	"strings"
 
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/app"
+	"fyne.io/fyne/v2/canvas"
 	"fyne.io/fyne/v2/container"
+	"fyne.io/fyne/v2/layout"
 	"fyne.io/fyne/v2/widget"
 
 	evaui "github.com/datf/fyne-evaui"
@@ -154,10 +157,37 @@ func main() {
 	)
 	unitSelect.SetSelected("UNIT KESTREL-04 · ACTIVE")
 
-	inputsTab := container.NewVBox(
+	attachBtn := evaui.NewButton("+", evaui.RoleInformation, func() {
+		logAction("ATTACH FILE")
+	})
+
+	composerInput := evaui.NewTextArea("Write to #cabin-october...")
+	composerInput.MaxRows = 6
+
+	sendMsg := func(text string) {
+		trimmed := strings.TrimSpace(text)
+		if trimmed == "" {
+			return
+		}
+		logAction("SEND -> " + trimmed)
+		composerInput.SetText("")
+	}
+	composerInput.OnSubmit = sendMsg
+
+	sendBtn := evaui.NewSolidButton("SEND", evaui.RolePrimary, func() {
+		sendMsg(composerInput.Text)
+	})
+
+	composer := evaui.NewInputGroup(attachBtn, composerInput, sendBtn)
+	composer.LeadingWidth = 44
+	composer.TrailingWidth = 84
+	composer.MinHeight = 42
+
+	inputsTab := container.NewVScroll(container.NewVBox(
 		evaui.NewPanel("NATIVE ENTRY + EVA FRAME", evaui.RolePrimary, inputRow),
 		evaui.NewPanel("SELECT DROPDOWN", evaui.RoleSecondary, unitSelect),
-	)
+		evaui.NewPanel("INPUT GROUP // AUTO-GROWING CHAT COMPOSER", evaui.RolePrimary, composer),
+	))
 
 	// --- Tab 3: Meters ---
 	cpuMeter := evaui.NewMeter(40)
@@ -207,7 +237,7 @@ func main() {
 		meterControls,
 	))
 
-	// --- Tab 4: Horizontal Tabs Demo ---
+	// --- Tab 4: Horizontal & Sidebar Tabs Demo ---
 	horizTabs := evaui.NewTabs(
 		evaui.NewTabItem("01 ANATOMY", widget.NewLabel("UNIT KESTREL-04 // Port shoulder pylon integrity 34%.\nSternal bio-core temperature 139.6°C.")),
 		evaui.NewTabItem("02 HARMONICS", widget.NewLabel("A10 NERVE SYNC // Phase variance within 0.04% tolerance.\nHarmonics locked to primary carrier.")),
@@ -217,6 +247,72 @@ func main() {
 	horizTabs.OnSelected = func(it *evaui.TabItem) {
 		logAction("INNER TAB -> " + it.Text)
 	}
+
+	sharedChatPane := widget.NewLabel("ACTIVE CHANNEL: #CABIN-OCTOBER")
+
+	makeDot := func(c color.Color, filled bool) fyne.CanvasObject {
+		dot := canvas.NewRectangle(color.Transparent)
+		dot.SetMinSize(fyne.NewSize(8, 8))
+		if filled {
+			dot.FillColor = c
+		} else {
+			dot.StrokeColor = c
+			dot.StrokeWidth = 1.5
+		}
+		return dot
+	}
+
+	voiceBadge := evaui.NewBadge("2", evaui.BadgeMint)
+	voiceBadge.CutCorners = evaui.CornerBottomRight
+
+	unreadBadge := evaui.NewBadge("1", evaui.BadgeAmber)
+	unreadBadge.CutCorners = evaui.CornerNone
+
+	sundayTab := evaui.NewTabItem("#SUNDAY-TABLE", sharedChatPane)
+	sundayTab.Trailing = voiceBadge
+
+	cabinTab := evaui.NewTabItem("#CABIN-OCTOBER", sharedChatPane)
+	cabinTab.TrailingText = "5"
+
+	momTab := evaui.NewTabItem("MOM", sharedChatPane)
+	momTab.Leading = makeDot(evaui.Color(nil, evaui.ColorNameMint), true)
+	momTab.TrailingText = "18:40"
+
+	samTab := evaui.NewTabItem("SAM RIVERA", sharedChatPane)
+	samTab.Leading = makeDot(evaui.Color(nil, evaui.ColorNameAmber), false)
+	samTab.Trailing = unreadBadge
+	samTab.Highlight = true
+
+	sidebarTabs := evaui.NewTabs(
+		evaui.NewTabHeading("01 // GROUP CHATS"),
+		cabinTab,
+		sundayTab,
+		evaui.NewTabHeading("02 // DIRECT 1:1", evaui.RoleSecondary),
+		momTab,
+		samTab,
+	)
+	sidebarTabs.Location = evaui.TabLocationLeading
+	sidebarTabs.Borderless = true
+	sidebarTabs.BarWidth = 240
+	sidebarTabs.BarPadding = evaui.TabPadding{Top: 14, Left: 14, Bottom: 14}
+	sidebarTabs.OnSelected = func(item *evaui.TabItem) {
+		sharedChatPane.SetText("ACTIVE CHANNEL: " + item.Text)
+		logAction("CHANNEL -> " + item.Text)
+	}
+
+	// Forward badge clicks to select their parent tab
+	voiceBadge.OnTapped = func() { sidebarTabs.Select(sundayTab) }
+	unreadBadge.OnTapped = func() { sidebarTabs.Select(samTab) }
+
+	horizPanel := evaui.NewPanel("HORIZONTAL TABS", evaui.RolePrimary, horizTabs)
+	sidebarPanel := evaui.NewPanel("SIDEBAR TABS // HEADINGS, PADDING & SHARED PANE", evaui.RoleSecondary, sidebarTabs)
+	sidebarPanel.NoPadding = true
+
+	tabsTab := newOrderedBorder(
+		horizPanel,
+		nil, nil, nil,
+		sidebarPanel,
+	)
 
 	// --- Tab 5: Context Menu ---
 	peerMuted := false
@@ -288,7 +384,7 @@ func main() {
 		buildDemoMenu,
 	)
 
-	contextMenuTab := container.NewBorder(
+	contextMenuTab := newOrderedBorder(
 		container.NewHBox(openMenuBtn),
 		nil, nil, nil,
 		rightClickZone,
@@ -602,7 +698,7 @@ func main() {
 		}),
 	)
 
-	cardsTab := container.NewBorder(
+	cardsTab := newOrderedBorder(
 		cardsControls,
 		nil, nil, nil,
 		cardStage,
@@ -783,7 +879,7 @@ func main() {
 		evaui.NewTabItem("01 // ROLES", buttonsTab),
 		evaui.NewTabItem("02 // INPUTS", inputsTab),
 		evaui.NewTabItem("03 // METERS", metersTab),
-		evaui.NewTabItem("04 // TABS", horizTabs),
+		evaui.NewTabItem("04 // TABS", tabsTab),
 		evaui.NewTabItem("05 // MENU", contextMenuTab),
 		evaui.NewTabItem("06 // DIALOG", dialogTab),
 		evaui.NewTabItem("07 // TOGGLES", togglesTab),
@@ -835,7 +931,7 @@ func main() {
 		container.NewHBox(widget.NewLabel("TABS:"), orientSeg),
 	))
 
-	root := container.NewBorder(
+	root := newOrderedBorder(
 		topBar,
 		evaui.NewPanel("", evaui.RoleInformation, status),
 		nil, nil,
@@ -845,6 +941,27 @@ func main() {
 	// Brutalist edge-to-edge layout: no outer padding wasting screen space.
 	w.SetContent(root)
 	w.ShowAndRun()
+}
+
+// newOrderedBorder builds a BorderLayout container whose child slice follows
+// visual reading order (top -> left -> center -> right -> bottom) so Fyne's
+// keyboard Tab focus traversal moves naturally top-to-bottom.
+func newOrderedBorder(top, bottom, left, right fyne.CanvasObject, center ...fyne.CanvasObject) *fyne.Container {
+	var objs []fyne.CanvasObject
+	if top != nil {
+		objs = append(objs, top)
+	}
+	if left != nil {
+		objs = append(objs, left)
+	}
+	objs = append(objs, center...)
+	if right != nil {
+		objs = append(objs, right)
+	}
+	if bottom != nil {
+		objs = append(objs, bottom)
+	}
+	return container.New(layout.NewBorderLayout(top, bottom, left, right), objs...)
 }
 
 type zeroGapVBox struct{}

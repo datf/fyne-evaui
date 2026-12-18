@@ -20,6 +20,8 @@ type Select struct {
 	Options     []string
 	Selected    string
 	PlaceHolder string
+	Role        Role
+	Borderless  bool
 	OnChanged   func(string)
 
 	hovered bool
@@ -44,6 +46,14 @@ func NewSelect(options []string, onChanged func(string)) *Select {
 	}
 	s.ExtendBaseWidget(s)
 	return s
+}
+
+func (s *Select) setBorderless(v bool) {
+	if s.Borderless == v {
+		return
+	}
+	s.Borderless = v
+	s.Refresh()
 }
 
 // SelectedIndex returns the index of Selected in Options, or -1 if none matches.
@@ -99,6 +109,7 @@ func (s *Select) FocusGained() {
 	}
 	s.focused = true
 	s.Refresh()
+	scrollFocusedIntoView(s)
 }
 
 func (s *Select) FocusLost() {
@@ -189,6 +200,7 @@ func (s *Select) openMenu() {
 		opt := opt
 		row := newSelectOption(
 			opt,
+			s.Role,
 			opt == s.Selected,
 			idx == activeIdx,
 			func() {
@@ -219,6 +231,7 @@ func (s *Select) openMenu() {
 	}
 
 	framed = newSelectMenuFrame(
+		s.Role,
 		menuBody,
 		scroll,
 		rows,
@@ -344,7 +357,7 @@ func (r *selectRenderer) Refresh() {
 
 	inputBg := resolveColor(th, theme.ColorNameInputBackground, PaletteOriginal.InputBg)
 	border := resolveColor(th, ColorNameBorder, PaletteOriginal.Border)
-	amber := resolveColor(th, ColorNameAmber, PaletteOriginal.Amber)
+	accent := roleColor(th, r.sel.Role)
 	fg := resolveColor(th, theme.ColorNameForeground, PaletteOriginal.Foreground)
 	muted := resolveColor(th, ColorNameMuted, PaletteOriginal.Muted)
 	disabled := resolveColor(th, ColorNameDisabled, PaletteOriginal.Disabled)
@@ -357,7 +370,7 @@ func (r *selectRenderer) Refresh() {
 		r.txt.Color = muted
 	}
 
-	arrowColor := amber
+	arrowColor := accent
 	r.bg.StrokeWidth = 1
 	switch {
 	case r.sel.Disabled():
@@ -366,19 +379,23 @@ func (r *selectRenderer) Refresh() {
 		r.txt.Color = disabled
 		arrowColor = disabled
 	case r.sel.open:
-		r.bg.FillColor = withAlpha(amber, 0x18)
-		r.bg.StrokeColor = amber
+		r.bg.FillColor = withAlpha(accent, 0x18)
+		r.bg.StrokeColor = accent
 		r.bg.StrokeWidth = 2
 	case r.sel.focused:
-		r.bg.FillColor = withAlpha(amber, 0x14)
-		r.bg.StrokeColor = amber
+		r.bg.FillColor = withAlpha(accent, 0x14)
+		r.bg.StrokeColor = accent
 		r.bg.StrokeWidth = 2
 	case r.sel.hovered:
-		r.bg.FillColor = withAlpha(amber, 0x10)
-		r.bg.StrokeColor = amber
+		r.bg.FillColor = withAlpha(accent, 0x10)
+		r.bg.StrokeColor = accent
 	default:
 		r.bg.FillColor = inputBg
 		r.bg.StrokeColor = border
+	}
+	if r.sel.Borderless && !r.sel.focused && !r.sel.open {
+		r.bg.StrokeWidth = 0
+		r.bg.StrokeColor = color.Transparent
 	}
 
 	ac := color.NRGBAModel.Convert(arrowColor).(color.NRGBA)
@@ -427,6 +444,7 @@ func (p *selectPopUp) TappedSecondary(_ *fyne.PointEvent) {
 type selectMenuFrame struct {
 	widget.BaseWidget
 
+	role      Role
 	content   fyne.CanvasObject
 	scroll    *container.Scroll
 	rows      []*selectOption
@@ -442,6 +460,7 @@ var (
 )
 
 func newSelectMenuFrame(
+	role Role,
 	content fyne.CanvasObject,
 	scroll *container.Scroll,
 	rows []*selectOption,
@@ -451,6 +470,7 @@ func newSelectMenuFrame(
 	onTab func(),
 ) *selectMenuFrame {
 	f := &selectMenuFrame{
+		role:      role,
 		content:   content,
 		scroll:    scroll,
 		rows:      rows,
@@ -557,7 +577,7 @@ func (r *selectMenuFrameRenderer) Layout(size fyne.Size) {
 func (r *selectMenuFrameRenderer) Refresh() {
 	th := r.frame.Theme()
 	r.bg.FillColor = resolveColor(th, ColorNamePanel, PaletteOriginal.Panel)
-	r.bg.StrokeColor = resolveColor(th, ColorNameAmber, PaletteOriginal.Amber)
+	r.bg.StrokeColor = roleColor(th, r.frame.role)
 	r.bg.Refresh()
 	r.frame.content.Refresh()
 }
@@ -571,6 +591,7 @@ type selectOption struct {
 	widget.BaseWidget
 
 	label    string
+	role     Role
 	selected bool
 	active   bool
 	onHover  func()
@@ -582,9 +603,10 @@ var (
 	_ desktop.Hoverable = (*selectOption)(nil)
 )
 
-func newSelectOption(label string, selected, active bool, onHover, onTapped func()) *selectOption {
+func newSelectOption(label string, role Role, selected, active bool, onHover, onTapped func()) *selectOption {
 	o := &selectOption{
 		label:    label,
+		role:     role,
 		selected: selected,
 		active:   active,
 		onHover:  onHover,
@@ -674,22 +696,22 @@ func (r *selectOptionRenderer) Refresh() {
 
 	bgDark := resolveColor(th, theme.ColorNameBackground, PaletteOriginal.Background)
 	panelBg := resolveColor(th, ColorNamePanel, PaletteOriginal.Panel)
-	amber := resolveColor(th, ColorNameAmber, PaletteOriginal.Amber)
+	accent := roleColor(th, r.opt.role)
 	fg := resolveColor(th, theme.ColorNameForeground, PaletteOriginal.Foreground)
 
 	var triColor color.Color
 	if r.opt.active {
-		r.bg.FillColor = amber
+		r.bg.FillColor = accent
 		r.txt.Color = bgDark
 		triColor = bgDark
 	} else {
 		r.bg.FillColor = panelBg
 		if r.opt.selected {
-			r.txt.Color = amber
+			r.txt.Color = accent
 		} else {
 			r.txt.Color = fg
 		}
-		triColor = amber
+		triColor = accent
 	}
 
 	if r.opt.selected {

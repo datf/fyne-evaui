@@ -77,6 +77,7 @@ func (s *Switch) FocusGained() {
 	}
 	s.focused = true
 	s.Refresh()
+	scrollFocusedIntoView(s)
 }
 
 func (s *Switch) FocusLost() {

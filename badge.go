@@ -97,6 +97,24 @@ func (b *Badge) SetCutCorners(mask CornerMask) {
 	b.Refresh()
 }
 
+// SetVariant updates the badge's visual variant and refreshes only if changed.
+func (b *Badge) SetVariant(v BadgeVariant) {
+	if b.Variant == v {
+		return
+	}
+	b.Variant = v
+	b.Refresh()
+}
+
+// SetImage updates the badge's decoded left image and refreshes it.
+func (b *Badge) SetImage(img image.Image) {
+	if b.Image == nil && img == nil {
+		return
+	}
+	b.Image = img
+	b.Refresh()
+}
+
 func (b *Badge) Tapped(_ *fyne.PointEvent) {
 	if b.OnTapped != nil {
 		b.OnTapped()
