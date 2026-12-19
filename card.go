@@ -16,7 +16,7 @@ type CardTone int
 
 const (
 	CardToneDefault  CardTone = iota // Neutral border, alert-red divider (SOUND ONLY monolith)
-	CardToneSpeaking                 // Mint highlight border & divider (active voice speaker)
+	CardToneSpeaking                 // Mint divider & status label (active voice speaker)
 	CardToneAmber                    // Amber directive / pinned participant
 	CardToneAlert                    // Alert red warning / connection issue
 	CardToneMuted                    // Dimmed muted / offline state
@@ -392,11 +392,9 @@ func (r *cardRenderer) Refresh() {
 	switch r.card.Tone {
 	case CardToneSpeaking:
 		fillBg = blendColor(bgDark, mint, 0.04)
-		borderColor = mint
 		ruleColor = mint
 		centerAccent = fg
 		bottomColor = mint
-		strokeW = 2
 	case CardToneAmber:
 		fillBg = blendColor(bgDark, amber, 0.04)
 		borderColor = amber
@@ -429,12 +427,12 @@ func (r *cardRenderer) Refresh() {
 		fillBg = blendColor(fillBg, amber, 0.10)
 		borderColor = amber
 	case r.card.focused:
-		if r.card.Tone == CardToneDefault || r.card.Tone == CardToneMuted {
+		if r.card.Tone == CardToneDefault || r.card.Tone == CardToneMuted || r.card.Tone == CardToneSpeaking {
 			borderColor = amber
 		}
 		strokeW = 2
 	case r.card.hovered && r.card.OnTapped != nil:
-		if r.card.Tone == CardToneDefault {
+		if r.card.Tone == CardToneDefault || r.card.Tone == CardToneSpeaking {
 			borderColor = withAlpha(fg, 0xbb)
 		}
 		fillBg = blendColor(fillBg, borderColor, 0.05)
